@@ -54,6 +54,7 @@ const bridge: RemoteIdeBridge = {
     catRequests.push(path)
     return ['ssh', 'user@host', `cat '${path}'`]
   },
+  remoteRootOf: async () => '/srv/proj',
 }
 
 let mirrorDir = ''

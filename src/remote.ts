@@ -31,6 +31,8 @@ export interface RemoteIdeBridge {
     appId?: string,
   ): { ok: true; readonly value: { alias: string; folderUri: string } } | { ok: false; readonly error: string }
   sshCatArgv(marker: RemoteMirror, remotePath: string): readonly string[]
+  /** The remote root expanded to its absolute remote form (best effort). */
+  remoteRootOf(marker: RemoteMirror): Promise<string>
 }
 
 /** Read the marker of one workspace directory; undefined for a plain local one. */
@@ -64,20 +66,27 @@ function remoteBase(remotePath: string): string {
  * Map one browser-reported path onto the remote address space of a mirror.
  *
  * Three shapes qualify: an absolute path under the remote root (what the
- * transcript shows), an absolute path under the local mirror (what the local
- * surface resolves), and a workspace-relative path. Anything else — another
- * absolute local path, a URL — names nothing remote.
+ * transcript shows — matched against the root the bridge expanded, with the
+ * marker's raw root as the no-bridge fallback), an absolute path under the
+ * local mirror (what the local surface resolves), and a workspace-relative
+ * path. Anything else — another absolute local path, a URL — names nothing
+ * remote.
  * @param mirror - the session's mirror record.
  * @param cwd - the local mirror directory (the Session workspace root).
  * @param path - path exactly as the browser sent it.
+ * @param remoteRoot - the marker's remote root in absolute form when known.
  * @returns the absolute remote path, or undefined when the path is not remote.
  */
-export function toRemotePath(mirror: RemoteMirror, cwd: string, path: string): string | undefined {
-  const base = remoteBase(mirror.remotePath)
-  if (path.startsWith(base) || path === mirror.remotePath) return path
+export function toRemotePath(mirror: RemoteMirror, cwd: string, path: string, remoteRoot?: string): string | undefined {
+  for (const base of [remoteRoot, mirror.remotePath]) {
+    if (base === undefined) continue
+    const normalized = remoteBase(base)
+    if (path.startsWith(normalized) || path === base) return path
+  }
   const localBase = cwd.endsWith('/') ? cwd : cwd + '/'
   if (path.startsWith(localBase) || path === cwd) {
-    return mirror.remotePath.replace(/\/$/u, '') + path.slice(localBase.length - 1)
+    const root = (remoteRoot ?? mirror.remotePath).replace(/\/$/u, '')
+    return root + path.slice(localBase.length - 1)
   }
   return undefined
 }

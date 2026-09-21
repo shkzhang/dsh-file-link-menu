@@ -404,7 +404,14 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
     if (cwd === undefined) return undefined
     const mirror = await readMirror(cwd)
     if (mirror === undefined) return undefined
-    const remotePath = toRemotePath(mirror, cwd, path)
+    // The transcript shows expanded absolute paths while the marker may carry
+    // a `~`-relative root; ask the bridge for the expanded root first (an
+    // older bridge without that method falls back to the raw root).
+    const bridge = deps.remoteIdeOpen?.()
+    const remoteRoot = bridge !== undefined && typeof bridge.remoteRootOf === 'function'
+      ? await bridge.remoteRootOf(mirror).catch(() => undefined)
+      : undefined
+    const remotePath = toRemotePath(mirror, cwd, path, remoteRoot)
     return remotePath === undefined ? undefined : { mirror, remotePath }
   }
 

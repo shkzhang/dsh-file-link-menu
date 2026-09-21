@@ -31,6 +31,8 @@ export interface RemoteIdeBridge {
         readonly error: string;
     };
     sshCatArgv(marker: RemoteMirror, remotePath: string): readonly string[];
+    /** The remote root expanded to its absolute remote form (best effort). */
+    remoteRootOf(marker: RemoteMirror): Promise<string>;
 }
 /** Read the marker of one workspace directory; undefined for a plain local one. */
 export declare function readMirror(cwd: string): Promise<RemoteMirror | undefined>;
@@ -38,15 +40,18 @@ export declare function readMirror(cwd: string): Promise<RemoteMirror | undefine
  * Map one browser-reported path onto the remote address space of a mirror.
  *
  * Three shapes qualify: an absolute path under the remote root (what the
- * transcript shows), an absolute path under the local mirror (what the local
- * surface resolves), and a workspace-relative path. Anything else — another
- * absolute local path, a URL — names nothing remote.
+ * transcript shows — matched against the root the bridge expanded, with the
+ * marker's raw root as the no-bridge fallback), an absolute path under the
+ * local mirror (what the local surface resolves), and a workspace-relative
+ * path. Anything else — another absolute local path, a URL — names nothing
+ * remote.
  * @param mirror - the session's mirror record.
  * @param cwd - the local mirror directory (the Session workspace root).
  * @param path - path exactly as the browser sent it.
+ * @param remoteRoot - the marker's remote root in absolute form when known.
  * @returns the absolute remote path, or undefined when the path is not remote.
  */
-export declare function toRemotePath(mirror: RemoteMirror, cwd: string, path: string): string | undefined;
+export declare function toRemotePath(mirror: RemoteMirror, cwd: string, path: string, remoteRoot?: string): string | undefined;
 /** Whether one remote path is itself probably a file (drives the folder choice). */
 export declare function looksLikeFile(remotePath: string): boolean;
 //# sourceMappingURL=remote.d.ts.map
