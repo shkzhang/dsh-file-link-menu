@@ -109,6 +109,7 @@ function menuItems(
   target: MenuTarget,
   caps: CapsPayload | null,
   t: FileLinkMenuProps['t'],
+  canPreview: boolean,
 ): readonly MenuEntry[] {
   if (target.kind === 'link') {
     const rows: MenuEntry[] = [{ id: 'link.openTab', label: t('link.openTab') }]
@@ -119,7 +120,9 @@ function menuItems(
     return rows
   }
   const apps = (caps?.apps ?? []).filter(id => APP_LABEL_KEYS[id] !== undefined)
-  const rows: MenuEntry[] = [{ id: 'file.open', label: t('file.open') }]
+  const rows: MenuEntry[] = []
+  if (canPreview) rows.push({ id: 'file.preview', label: t('file.preview') })
+  rows.push({ id: 'file.open', label: t('file.open') })
   if (apps.includes('vscode')) rows.push({ id: 'file.openInVscode', label: t('file.openInVscode') })
   if (apps.length > 0) {
     rows.push({
@@ -201,8 +204,8 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
   }, [])
 
   const items = useMemo(
-    () => state === null ? [] : menuItems(state.target, caps, t),
-    [state, caps, t],
+    () => state === null ? [] : menuItems(state.target, caps, t, previewFile !== undefined),
+    [state, caps, previewFile, t],
   )
 
   const close = useCallback(() => { setState(null) }, [])
@@ -338,6 +341,17 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
       const withPath = (use: (path: string) => void): void => {
         void pathOf(file).then(use, (error: unknown) => { fail(id, error) })
       }
+      if (id === 'file.preview') {
+        withPath(path => {
+          try {
+            previewFile?.(path)
+          } catch (error: unknown) {
+            console.warn('[dsh-file-link-menu] sidebar preview refused the file; opening it with the Host', error)
+            void controller.open(sessionId, path).catch((openError: unknown) => { fail(id, openError) })
+          }
+        })
+        return
+      }
       if (id === 'file.open') { withPath(path => { report(controller.open(sessionId, path)) }); return }
       if (id === 'file.openInVscode') { withPath(path => { report(controller.openWith(sessionId, path, 'vscode')) }); return }
       if (id === 'file.copyPath') { withPath(path => { report(controller.copyText(path), 'action.copied') }); return }
@@ -355,7 +369,7 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
     } catch (error: unknown) { // a synchronous throw must not leave the menu half-applied
       setToast(t(errorKey(error instanceof MenuActionError ? error.code : 'generic')))
     }
-  }, [state, controller, sessionId, saveTo, pathOf, fail, t])
+  }, [state, controller, sessionId, saveTo, pathOf, previewFile, fail, t])
 
   return (
     <>

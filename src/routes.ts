@@ -11,7 +11,7 @@
  * does not ({@link checkedRemoteUrl}).
  */
 import { createReadStream, createWriteStream } from 'node:fs'
-import { access, copyFile, realpath, stat, unlink } from 'node:fs/promises'
+import { access, copyFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { lookup } from 'node:dns/promises'
 import { basename, isAbsolute, join, parse } from 'node:path'
@@ -21,6 +21,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { authorizePath, type RootResolver } from './authorize.ts'
 import { attachmentNameIsSafe, type ResolvedAttachment } from './attachments.ts'
+import { looksLikeFile, readMirror, toRemotePath, type RemoteIdeBridge, type RemoteMirror } from './remote.ts'
 import { appArgv, defaultOpenArgv, desktopAvailable, fileManagerOf, platformOf, probeApps, revealArgv, urlArgv } from './openers.ts'
 import {
   ATTACHMENT_ROUTE, CAPS_ROUTE, DOWNLOAD_LINK_ROUTE, DOWNLOAD_ROUTE, LINK_REDIRECT_LIMIT, LINK_TIMEOUT_MS,
@@ -53,6 +54,12 @@ export interface RouteDeps {
   readonly resolveAttachment?: (name: unknown) => Promise<ResolvedAttachment | undefined>
   /** Launch seam; tests supply their own so no spec starts a real application. */
   readonly launch?: (argv: readonly string[]) => void
+  /** Session workspace root, for remote-mirror detection; the same source resolveRoot reads. */
+  readonly sessionCwd?: (sessionId: string) => Promise<string | undefined>
+  /** dsh-remote-ide-open host service, when that plugin is loaded. */
+  readonly remoteIdeOpen?: () => RemoteIdeBridge | undefined
+  /** ssh spawn seam; tests supply their own so no spec runs a real ssh. */
+  readonly sshCapture?: (argv: readonly string[], limit: number) => Promise<Buffer>
 }
 
 /** Parent directory of a host path, slash- and backslash-aware. */
@@ -297,6 +304,19 @@ async function copyInto(directory: string, source: string, name: string, cap: nu
   return destination
 }
 
+/** Write in-memory bytes (a remote file streamed over ssh) into a directory. */
+async function copyBytesInto(directory: string, bytes: Buffer, name: string, cap: number): Promise<string> {
+  if (bytes.length > cap) throw new SaveRefusal(413, 'too-large')
+  const destination = await uniqueDestination(directory, name)
+  try {
+    await writeFile(destination, bytes)
+  } catch (error: unknown) {
+    await unlink(destination).catch(() => undefined)
+    throw error
+  }
+  return destination
+}
+
 /** Write one remote body to a file, removing a partial file on failure. */
 async function writeRemote(body: ReadableStream<Uint8Array> | null, destination: string, cap: number): Promise<void> {
   if (body === null) throw new SaveRefusal(502, 'bad-response')
@@ -368,6 +388,50 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
       else sendFailure(response, 500, 'internal')
     }
   }
+
+  /**
+   * Map one browser-reported path onto a remote mirror session's remote
+   * address space. A mirror session turns the transcript's remote absolute
+   * paths (and local mirror paths) into the remote path the bridge acts on;
+   * every other session or path answers undefined and the local surface owns
+   * the gesture.
+   */
+  const remoteTarget = async (
+    sessionId: unknown, path: unknown,
+  ): Promise<{ mirror: RemoteMirror; remotePath: string } | undefined> => {
+    if (deps.sessionCwd === undefined || typeof sessionId !== 'string' || typeof path !== 'string') return undefined
+    const cwd = await deps.sessionCwd(sessionId)
+    if (cwd === undefined) return undefined
+    const mirror = await readMirror(cwd)
+    if (mirror === undefined) return undefined
+    const remotePath = toRemotePath(mirror, cwd, path)
+    return remotePath === undefined ? undefined : { mirror, remotePath }
+  }
+
+  /** Stream one remote file through ssh into memory, capped like a local save. */
+  const sshCapture = deps.sshCapture ?? (async (argv: readonly string[], limit: number): Promise<Buffer> => {
+    return await new Promise<Buffer>((resolve, reject) => {
+      const child = spawn(argv[0] ?? 'ssh', argv.slice(1), { stdio: ['ignore', 'pipe', 'pipe'] })
+      const chunks: Buffer[] = []
+      let total = 0
+      let stderr = ''
+      child.stdout?.on('data', (chunk: Buffer) => {
+        total += chunk.length
+        if (total > limit) {
+          child.kill()
+          reject(new SaveRefusal(413, 'too-large'))
+          return
+        }
+        chunks.push(chunk)
+      })
+      child.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8') })
+      child.on('error', error => { reject(error) })
+      child.on('close', code => {
+        if (code === 0) resolve(Buffer.concat(chunks))
+        else reject(new SaveRefusal(502, stderr.trim() === '' ? `ssh-exit-${String(code)}` : stderr.trim().slice(0, 200)))
+      })
+    })
+  })
 
   return [
     {
@@ -445,10 +509,26 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
         if (request.method !== 'POST') { sendMethodNotAllowed(response, 'POST'); return }
         const body = await readJsonBody(request)
         if (body === undefined) { sendFailure(response, 400, 'bad-request'); return }
-        const target = await resolved(response, body.sessionId, body.path)
-        if (target === undefined) return
         const appId = body.app
         if (typeof appId !== 'string') { sendFailure(response, 400, 'unknown-app'); return }
+        // A mirror session's vscode row always opens the remote folder over
+        // Remote-SSH: the local mirror copy is stale by construction.
+        if (appId === 'vscode') {
+          const remote = await remoteTarget(body.sessionId, body.path)
+          const bridge = deps.remoteIdeOpen?.()
+          if (remote !== undefined) {
+            if (bridge === undefined) { sendFailure(response, 409, 'remote-unavailable'); return }
+            const folder = looksLikeFile(remote.remotePath)
+              ? remote.remotePath.slice(0, Math.max(remote.remotePath.lastIndexOf('/'), 0))
+              : remote.remotePath
+            const opened = bridge.openRemoteFolder(remote.mirror, folder === '' ? '/' : folder, 'code')
+            if (!opened.ok) { sendFailure(response, 502, 'remote-failed'); return }
+            sendJson(response, 200, { ok: true } satisfies ActionPayload)
+            return
+          }
+        }
+        const target = await resolved(response, body.sessionId, body.path)
+        if (target === undefined) return
         const available = await probeApps(platform)
         if (!available.includes(appId)) { sendFailure(response, 400, 'unknown-app'); return }
         const argv = appArgv(appId, target.path, target.isDirectory, platform)
@@ -464,6 +544,29 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
         if (rejected(request, response)) return
         if (request.method !== 'GET') { sendMethodNotAllowed(response, 'GET'); return }
         const query = new URL(request.url ?? '/', 'http://localhost').searchParams
+        // A mirror session streams the remote file over ssh; there is no
+        // local copy to stat or pipe.
+        const remote = await remoteTarget(query.get('sessionId'), query.get('path'))
+        if (remote !== undefined) {
+          if (!looksLikeFile(remote.remotePath)) { sendFailure(response, 400, 'not-a-file'); return }
+          const bridge = deps.remoteIdeOpen?.()
+          if (bridge === undefined) { sendFailure(response, 409, 'remote-unavailable'); return }
+          try {
+            const bytes = await sshCapture(bridge.sshCatArgv(remote.mirror, remote.remotePath), MAX_FILE_BYTES)
+            response.statusCode = 200
+            response.setHeader('content-type', 'application/octet-stream')
+            response.setHeader('content-length', String(bytes.length))
+            response.setHeader('content-disposition', dispositionFor(basename(remote.remotePath)))
+            response.setHeader('cache-control', 'no-store')
+            response.end(bytes)
+          } catch (error: unknown) {
+            const refusal = error instanceof SaveRefusal ? error : new SaveRefusal(502, 'remote-failed')
+            warn(`remote download refused: ${refusal.code}`, error)
+            if (!response.headersSent) sendFailure(response, refusal.status, refusal.code)
+            else response.destroy()
+          }
+          return
+        }
         const target = await resolved(response, query.get('sessionId'), query.get('path'))
         if (target === undefined) return
         if (target.isDirectory) { sendFailure(response, 400, 'not-a-file'); return }
@@ -535,11 +638,29 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
         if (request.method !== 'POST') { sendMethodNotAllowed(response, 'POST'); return }
         const body = await readJsonBody(request)
         if (body === undefined) { sendFailure(response, 400, 'bad-request'); return }
+        const directory = await safeDirectory(body.directory)
+        if (directory === undefined) { sendFailure(response, 400, 'no-directory'); return }
+        // A mirror session streams the remote file over ssh instead of the
+        // (possibly absent, always stale) local mirror copy.
+        const remote = await remoteTarget(body.sessionId, body.path)
+        if (remote !== undefined) {
+          if (!looksLikeFile(remote.remotePath)) { sendFailure(response, 400, 'not-a-file'); return }
+          const bridge = deps.remoteIdeOpen?.()
+          if (bridge === undefined) { sendFailure(response, 409, 'remote-unavailable'); return }
+          try {
+            const bytes = await sshCapture(bridge.sshCatArgv(remote.mirror, remote.remotePath), MAX_FILE_BYTES)
+            const savedPath = await copyBytesInto(directory, bytes, basename(remote.remotePath), MAX_FILE_BYTES)
+            sendJson(response, 200, { ok: true, savedPath } satisfies SavedPayload)
+          } catch (error: unknown) {
+            const refusal = error instanceof SaveRefusal ? error : new SaveRefusal(502, 'remote-failed')
+            warn(`remote save-as refused: ${refusal.code}`, error)
+            sendFailure(response, refusal.status, refusal.code)
+          }
+          return
+        }
         const target = await resolved(response, body.sessionId, body.path)
         if (target === undefined) return
         if (target.isDirectory) { sendFailure(response, 400, 'not-a-file'); return }
-        const directory = await safeDirectory(body.directory)
-        if (directory === undefined) { sendFailure(response, 400, 'no-directory'); return }
         try {
           const savedPath = await copyInto(directory, target.path, basename(target.path), MAX_FILE_BYTES)
           sendJson(response, 200, { ok: true, savedPath } satisfies SavedPayload)

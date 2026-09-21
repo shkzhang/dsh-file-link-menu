@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type RootResolver } from './authorize.ts';
 import { type ResolvedAttachment } from './attachments.ts';
+import { type RemoteIdeBridge } from './remote.ts';
 /** One HTTP route, as `webServer.register` expects it. */
 export interface RouteDefinition {
     readonly kind: 'exact';
@@ -25,6 +26,12 @@ export interface RouteDeps {
     readonly resolveAttachment?: (name: unknown) => Promise<ResolvedAttachment | undefined>;
     /** Launch seam; tests supply their own so no spec starts a real application. */
     readonly launch?: (argv: readonly string[]) => void;
+    /** Session workspace root, for remote-mirror detection; the same source resolveRoot reads. */
+    readonly sessionCwd?: (sessionId: string) => Promise<string | undefined>;
+    /** dsh-remote-ide-open host service, when that plugin is loaded. */
+    readonly remoteIdeOpen?: () => RemoteIdeBridge | undefined;
+    /** ssh spawn seam; tests supply their own so no spec runs a real ssh. */
+    readonly sshCapture?: (argv: readonly string[], limit: number) => Promise<Buffer>;
 }
 /** Parent directory of a host path, slash- and backslash-aware. */
 declare function parentOf(path: string): string;

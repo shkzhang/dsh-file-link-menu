@@ -2,9 +2,10 @@
 export declare const NS = "dsh.fileLinkMenu";
 /** Simplified Chinese dictionary and key-set source of truth. */
 export declare const zh: {
+    readonly 'file.preview': "在侧边栏打开";
     readonly 'file.open': "打开文件";
     readonly 'file.openWith': "打开方式";
-    readonly 'file.openInVscode': "在 VS Code 中打开";
+    readonly 'file.openInVscode': "在 VS Code 中打开（远程会话打开远程目录）";
     readonly 'file.saveAs': "另存为…";
     readonly 'file.copyPath': "复制文件路径";
     readonly 'file.revealFinder': "在访达中显示";
@@ -56,6 +57,7 @@ export declare const zh: {
 export type FileLinkMenuKey = keyof typeof zh;
 /** English dictionary, checked against the Chinese key set. */
 export declare const en: {
+    'file.preview': string;
     'file.open': string;
     'file.openWith': string;
     'file.openInVscode': string;

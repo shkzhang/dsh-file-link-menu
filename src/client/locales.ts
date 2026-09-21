@@ -11,9 +11,10 @@ export const NS = 'dsh.fileLinkMenu'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'file.preview': '在侧边栏打开',
   'file.open': '打开文件',
   'file.openWith': '打开方式',
-  'file.openInVscode': '在 VS Code 中打开',
+  'file.openInVscode': '在 VS Code 中打开（远程会话打开远程目录）',
   'file.saveAs': '另存为…',
   'file.copyPath': '复制文件路径',
   'file.revealFinder': '在访达中显示',
@@ -67,9 +68,10 @@ export type FileLinkMenuKey = keyof typeof zh
 
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
+  'file.preview': 'Open in sidebar',
   'file.open': 'Open file',
   'file.openWith': 'Open with',
-  'file.openInVscode': 'Open in VS Code',
+  'file.openInVscode': 'Open in VS Code (remote sessions open the remote folder)',
   'file.saveAs': 'Save as…',
   'file.copyPath': 'Copy file path',
   'file.revealFinder': 'Reveal in Finder',

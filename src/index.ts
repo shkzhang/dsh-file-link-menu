@@ -128,6 +128,8 @@ export function apply(ctx: Context): void {
     resolveRoot: sessionId => resolveRoots(ctx, sessionId, storeRoot),
     resolveAttachment: lookup,
     warn: (message, error) => { ctx.logger?.warn?.(`dsh-file-link-menu: ${message}`, error) },
+    sessionCwd: sessionId => resolveWorkspace(ctx, sessionId),
+    remoteIdeOpen: () => serviceOf<import('./remote.ts').RemoteIdeBridge>(ctx, 'remoteIdeOpen'),
   })
   for (const route of routes) {
     ctx.effect(() => webServer.register(route), `dsh-file-link-menu: ${route.path}`)
