@@ -5,7 +5,7 @@
  * that must stay with the shell's own menu.
  */
 import { describe, expect, it } from 'vitest'
-import { attachmentTargetOf, detectTarget, httpUrlOf, isPasteName, looksLikePath, referencePathOf } from '../src/client/surfaces.ts'
+import { attachmentTargetOf, detectTarget, httpUrlOf, isPasteName, looksLikePath, pathCandidateOf, referencePathOf } from '../src/client/surfaces.ts'
 
 /** Build one element tree from HTML and return the deepest element. */
 function deepest(html: string): Element {
@@ -229,5 +229,50 @@ describe('helpers', () => {
     expect(isPasteName('paster-/tmp/a.txt')).toBe(false)
     expect(isPasteName('paster-a b.txt')).toBe(false)
     expect(isPasteName('paster-')).toBe(false)
+  })
+})
+
+describe('position suffixes and decoration', () => {
+  it('splits line and line:column suffixes off a path', () => {
+    expect(pathCandidateOf('src/a.ts:123')).toEqual({ path: 'src/a.ts', line: 123 })
+    expect(pathCandidateOf('/w/src/a.ts:123:45')).toEqual({ path: '/w/src/a.ts', line: 123 })
+    expect(pathCandidateOf('a.ts#L12')).toEqual({ path: 'a.ts', line: 12 })
+    expect(pathCandidateOf('a.ts#L12-L30')).toEqual({ path: 'a.ts', line: 12 })
+    // A bare relative name needs the suffix gone before the shape test passes.
+    expect(pathCandidateOf('README.md:9')).toEqual({ path: 'README.md', line: 9 })
+    expect(pathCandidateOf('https://example.com/a.ts:1')).toBeUndefined()
+  })
+
+  it('keeps version-ish colons that are not positions', () => {
+    expect(pathCandidateOf('/w/dist/a.b.0.1.4591.dmg')).toEqual({ path: '/w/dist/a.b.0.1.4591.dmg' })
+  })
+
+  it('strips one wrapping quote or backtick layer', () => {
+    expect(pathCandidateOf('`src/a.ts`')).toEqual({ path: 'src/a.ts' })
+    expect(pathCandidateOf('"/w/a b.ts"')).toEqual({ path: '/w/a b.ts' })
+    expect(pathCandidateOf("'a.ts':12")).toEqual({ path: 'a.ts', line: 12 })
+  })
+
+  it('carries the line onto file targets', () => {
+    const node = deepest('<p><code><button class="fileMention" title="/w/src/a.ts:42" aria-label="打开 …">x</button></code></p>')
+    expect(detectTarget(node)).toEqual({ kind: 'file', path: '/w/src/a.ts', source: 'mention', line: 42 })
+    const tool = deepest('<div data-tool="write"><div><button class="JXwHVq_fileLink">src/a.ts:7</button></div></div>')
+    expect(detectTarget(tool)).toEqual({ kind: 'file', path: 'src/a.ts', source: 'tool', line: 7 })
+  })
+
+  it('claims an origin-only URL selection and one trailed by punctuation', () => {
+    expect(detectTarget(null, 'https://example.com')).toEqual({ kind: 'link', url: 'https://example.com/' })
+    // The parsed URL keeps the hostname-final dot (a valid FQDN form browsers
+    // resolve identically); what matters is that the claim happens at all.
+    expect(detectTarget(null, 'https://example.com.')).toEqual({ kind: 'link', url: 'https://example.com./' })
+    expect(detectTarget(null, 'see https://example.com/doc, ok')).toBeUndefined()
+  })
+
+  it('claims a file: anchor as a file and lets other anchors fall through', () => {
+    const file = deepest('<a href="file:///w/src/a.ts">src/a.ts</a>')
+    expect(detectTarget(file)).toEqual({ kind: 'file', path: 'file:///w/src/a.ts', source: 'mention' })
+    // A same-page anchor wrapping plain text still belongs to the shell.
+    const samePage = deepest('<a href="#section">跳转</a>')
+    expect(detectTarget(samePage)).toBeUndefined()
   })
 })

@@ -18,6 +18,7 @@
  * that route returns is inside the store.
  */
 import { realpath, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { isAbsolute, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -113,10 +114,16 @@ export async function authorizePath(roots: AdmittedRoots | undefined, rawPath: u
   if (admitted.length === 0) return { ok: false, refusal: { status: 409, error: 'no-workspace' } }
 
   // Relative paths are workspace-relative; only an absolute path can name an
-  // attachment, because the store is not a place a Session writes into.
-  const candidate = isAbsolute(requested)
-    ? requested
-    : workspace === undefined ? undefined : resolve(workspace, requested)
+  // attachment, because the store is not a place a Session writes into. A
+  // `~`-relative path names the user's home, which the confinement check below
+  // still holds to the admitted roots — expansion only reads the tilde, it
+  // grants nothing.
+  const expanded = requested === '~' || requested.startsWith('~/')
+    ? resolve(homedir(), requested.slice(1))
+    : requested
+  const candidate = isAbsolute(expanded)
+    ? expanded
+    : workspace === undefined ? undefined : resolve(workspace, expanded)
   if (candidate === undefined) return { ok: false, refusal: { status: 409, error: 'no-workspace' } }
 
   let real: string

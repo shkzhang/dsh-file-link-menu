@@ -141,4 +141,13 @@ describe('authorizePath', () => {
     const decision = await authorizePath({ attachments: join(outside, 'gone-store') }, '/etc/passwd')
     expect(decision).toEqual({ ok: false, refusal: { status: 409, error: 'no-workspace' } })
   })
+
+  it('expands ~ to the home directory but still confines to the roots', async () => {
+    // `~` resolves to the home directory itself — outside every root here — so
+    // the refusal proves the expansion ran and the confinement still held.
+    const home = await authorizePath({ workspace: root }, '~')
+    expect(home).toEqual({ ok: false, refusal: { status: 403, error: 'outside-workspace' } })
+    const under = await authorizePath({ workspace: root }, '~/not-in-any-root.txt')
+    expect(under).toEqual({ ok: false, refusal: { status: 404, error: 'missing' } })
+  })
 })

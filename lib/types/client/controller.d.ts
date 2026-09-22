@@ -38,8 +38,11 @@ export declare class FileLinkMenuController {
     }>;
     /** Select one Session file in the Host file manager. */
     reveal(sessionId: string, path: string): Promise<void>;
-    /** Open one Session file with one probed application. */
-    openWith(sessionId: string, path: string, app: string): Promise<void>;
+    /**
+     * Open one Session file with one probed application.
+     * @param line - line a position suffix named; VSCode-fork editors land on it.
+     */
+    openWith(sessionId: string, path: string, app: string, line?: number): Promise<void>;
     /** Hand one external URL to the Host's default browser. */
     openUrl(url: string): Promise<void>;
     /**

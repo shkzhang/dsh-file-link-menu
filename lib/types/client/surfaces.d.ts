@@ -43,6 +43,8 @@ export type MenuTarget = {
     readonly kind: 'file';
     readonly path: string;
     readonly source: FileSource;
+    /** Line a position suffix named (`path:12`); vscode-family openers use it. */
+    readonly line?: number;
 } | {
     readonly kind: 'attachment';
     readonly name: string;
@@ -102,6 +104,33 @@ export declare function attachmentTargetOf(node: Element | null): MenuTarget | u
  * @returns true when it looks like a path rather than a sentence.
  */
 export declare function looksLikePath(value: string): boolean;
+/**
+ * Strip one symmetric wrapping quote/backtick layer off a candidate.
+ * @param value - candidate as the DOM carried it.
+ * @returns the undecorated candidate.
+ */
+export declare function undecoratePath(value: string): string;
+/**
+ * Split a position suffix off one candidate path.
+ * @param value - candidate as the DOM carried it, already undecorated.
+ * @returns the bare path plus the leading line number when a suffix named one.
+ */
+export declare function splitPosition(value: string): {
+    path: string;
+    line?: number;
+};
+/**
+ * Read one candidate into an acting path: strip the wrapping quote layer and
+ * the position suffix (quotes may wrap the whole `path:line` token, so both
+ * are stripped in turn), then apply the path shape test to what remains. A
+ * URL names no local file and stays a link.
+ * @param value - candidate as the DOM carried it.
+ * @returns the bare path and line, or undefined when nothing path-shaped remains.
+ */
+export declare function pathCandidateOf(value: string): {
+    path: string;
+    line?: number;
+} | undefined;
 /** Whether one string is an absolute http(s) URL. */
 export declare function httpUrlOf(value: string): string | undefined;
 /**

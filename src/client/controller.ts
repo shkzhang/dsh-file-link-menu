@@ -88,9 +88,17 @@ export class FileLinkMenuController {
     await this.mutate(REVEAL_ROUTE, { sessionId, path })
   }
 
-  /** Open one Session file with one probed application. */
-  async openWith(sessionId: string, path: string, app: string): Promise<void> {
-    await this.mutate(OPEN_WITH_ROUTE, { sessionId, path, app })
+  /**
+   * Open one Session file with one probed application.
+   * @param line - line a position suffix named; VSCode-fork editors land on it.
+   */
+  async openWith(sessionId: string, path: string, app: string, line?: number): Promise<void> {
+    await this.mutate(OPEN_WITH_ROUTE, {
+      sessionId,
+      path,
+      app,
+      ...(line === undefined || !Number.isInteger(line) || line < 1 ? {} : { line }),
+    })
   }
 
   /** Hand one external URL to the Host's default browser. */

@@ -39,7 +39,9 @@ export declare function urlArgv(url: string, platform: CapsPlatform): readonly s
  * @param path - absolute path accepted by `authorizePath`.
  * @param isDirectory - whether the path is a directory.
  * @param platform - narrowed host platform.
- * @returns argv, or undefined for an id this plugin cannot launch.
+ * @param line - line a position suffix named; VSCode-fork editors land on it
+ * through `--goto`, every other launch ignores it.
+ * @returns argv, or undefined when this app does not launch here.
  */
-export declare function appArgv(appId: string, path: string, isDirectory: boolean, platform: CapsPlatform): readonly string[] | undefined;
+export declare function appArgv(appId: string, path: string, isDirectory: boolean, platform: CapsPlatform, line?: number): readonly string[] | undefined;
 //# sourceMappingURL=openers.d.ts.map

@@ -538,7 +538,11 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
         if (target === undefined) return
         const available = await probeApps(platform)
         if (!available.includes(appId)) { sendFailure(response, 400, 'unknown-app'); return }
-        const argv = appArgv(appId, target.path, target.isDirectory, platform)
+        const line = typeof body.line === 'number' && Number.isInteger(body.line)
+          && body.line >= 1 && body.line <= 99_999_999
+          ? body.line
+          : undefined
+        const argv = appArgv(appId, target.path, target.isDirectory, platform, line)
         if (argv === undefined) { sendFailure(response, 400, 'unknown-app'); return }
         run(argv)
         sendJson(response, 200, { ok: true } satisfies ActionPayload)

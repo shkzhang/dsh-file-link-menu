@@ -25,7 +25,7 @@
  * Recognition is narrow on purpose — a chip this module does not recognize
  * keeps the shell's own rendering exactly.
  */
-import { FULL_PATH_ATTR, chipTextOf, isPasteName, looksLikePath, referencePathOf } from './surfaces.ts'
+import { FULL_PATH_ATTR, chipTextOf, isPasteName, looksLikePath, pathCandidateOf, referencePathOf } from './surfaces.ts'
 
 /** Ids the code artwork bakes into its gradients and clip paths. */
 const ICON_ID_TOKEN = /dsh-code-icon-[A-Za-z0-9]+/gu
@@ -165,7 +165,8 @@ function pathOf(element: HTMLElement, shape: ChipShape): string | undefined {
     // A paste names an attachment, and a token that is not path-shaped names no
     // file: neither gets a file-type glyph.
     if (token === undefined || isPasteName(token)) return undefined
-    return hasSeparator(token) || looksLikePath(token) ? token : undefined
+    const candidate = pathCandidateOf(token)
+    return candidate !== undefined && (hasSeparator(token) || looksLikePath(token)) ? candidate.path : undefined
   }
   const title = (element.getAttribute('title') ?? '').trim()
   // Read as text NODES, never `textContent`: a glyph drawn inside the chip
@@ -180,12 +181,12 @@ function pathOf(element: HTMLElement, shape: ChipShape): string | undefined {
   // path again; it is preferred over the stamp rather than hidden by it.
   if (stamped !== null && stamped !== '' && shown !== null && shown !== '' && text !== shown
     && looksLikePath(text)) {
-    return text
+    return pathCandidateOf(text)?.path
   }
-  if (stamped !== null && stamped !== '') return stamped
-  if (title !== '' && looksLikePath(title)) return title
+  if (stamped !== null && stamped !== '') return pathCandidateOf(stamped)?.path
+  if (title !== '' && looksLikePath(title)) return pathCandidateOf(title)?.path
   if (shape !== 'tool') return undefined
-  return looksLikePath(text) ? text : undefined
+  return looksLikePath(text) ? pathCandidateOf(text)?.path : undefined
 }
 
 /**

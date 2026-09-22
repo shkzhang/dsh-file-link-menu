@@ -32,15 +32,17 @@ interface AppRecord {
   readonly directory?: boolean
   /** Directory this record's bundle is probed in, default the application dirs. */
   readonly macDir?: string
+  /** Understands the VSCode-fork `--goto <path>:<line>` position argument. */
+  readonly goto?: boolean
 }
 
 /** Editors, terminals, and file managers this plugin can start. */
 const APPS: readonly AppRecord[] = [
-  { id: 'vscode', macBundle: 'Visual Studio Code.app', macApp: 'Visual Studio Code', cli: 'code' },
-  { id: 'vscodeinsiders', macBundle: 'Visual Studio Code - Insiders.app', macApp: 'Visual Studio Code - Insiders', cli: 'code-insiders' },
-  { id: 'cursor', macBundle: 'Cursor.app', macApp: 'Cursor', cli: 'cursor' },
+  { id: 'vscode', macBundle: 'Visual Studio Code.app', macApp: 'Visual Studio Code', cli: 'code', goto: true },
+  { id: 'vscodeinsiders', macBundle: 'Visual Studio Code - Insiders.app', macApp: 'Visual Studio Code - Insiders', cli: 'code-insiders', goto: true },
+  { id: 'cursor', macBundle: 'Cursor.app', macApp: 'Cursor', cli: 'cursor', goto: true },
   { id: 'zed', macBundle: 'Zed.app', macApp: 'Zed', cli: 'zed' },
-  { id: 'windsurf', macBundle: 'Windsurf.app', macApp: 'Windsurf', cli: 'windsurf' },
+  { id: 'windsurf', macBundle: 'Windsurf.app', macApp: 'Windsurf', cli: 'windsurf', goto: true },
   { id: 'sublimetext', macBundle: 'Sublime Text.app', macApp: 'Sublime Text', cli: 'subl' },
   { id: 'xcode', macBundle: 'Xcode.app', macApp: 'Xcode' },
   { id: 'ghostty', macBundle: 'Ghostty.app', macApp: 'Ghostty', cli: 'ghostty', directory: true },
@@ -163,18 +165,31 @@ export function urlArgv(url: string, platform: CapsPlatform): readonly string[] 
  * @param path - absolute path accepted by `authorizePath`.
  * @param isDirectory - whether the path is a directory.
  * @param platform - narrowed host platform.
- * @returns argv, or undefined for an id this plugin cannot launch.
+ * @param line - line a position suffix named; VSCode-fork editors land on it
+ * through `--goto`, every other launch ignores it.
+ * @returns argv, or undefined when this app does not launch here.
  */
-export function appArgv(appId: string, path: string, isDirectory: boolean, platform: CapsPlatform): readonly string[] | undefined {
+export function appArgv(
+  appId: string,
+  path: string,
+  isDirectory: boolean,
+  platform: CapsPlatform,
+  line?: number,
+): readonly string[] | undefined {
   const app = APPS.find(candidate => candidate.id === appId)
   if (app === undefined) return undefined
   const target = app.directory === true ? (isDirectory ? path : dirnameOf(path)) : path
+  const goto = line !== undefined && app.goto === true && app.directory !== true && !isDirectory
   if (platform === 'darwin') {
     if (app.macApp === undefined) return undefined
-    return ['open', '-a', app.macApp, target]
+    return goto
+      ? ['open', '-a', app.macApp, '--args', '--goto', `${target}:${String(line)}`]
+      : ['open', '-a', app.macApp, target]
   }
   if (app.cli === undefined) return undefined
-  return [app.cli, ...(app.cliArgs ?? []), target]
+  return goto
+    ? [app.cli, '--goto', `${target}:${String(line)}`, ...(app.cliArgs ?? [])]
+    : [app.cli, ...(app.cliArgs ?? []), target]
 }
 
 /** Parent directory without importing `node:path` twice. */

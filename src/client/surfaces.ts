@@ -40,7 +40,13 @@ export type FileSource = 'presented' | 'produced' | 'mention' | 'tool' | 'attach
 /** What the menu acts on. */
 export type MenuTarget =
   | { readonly kind: 'link'; readonly url: string }
-  | { readonly kind: 'file'; readonly path: string; readonly source: FileSource }
+  | {
+    readonly kind: 'file'
+    readonly path: string
+    readonly source: FileSource
+    /** Line a position suffix named (`path:12`); vscode-family openers use it. */
+    readonly line?: number
+  }
   | { readonly kind: 'attachment'; readonly name: string; readonly source: 'attachment' }
 
 /** Anchors owned by the shell's deliverable region. */
@@ -176,6 +182,71 @@ export function looksLikePath(value: string): boolean {
   return trimmed.includes('/') || trimmed.includes('\\') || /\.[A-Za-z0-9]{1,8}$/u.test(trimmed)
 }
 
+/**
+ * Matching quote pair a renderer or an agent wraps a path in: `` `/tmp/a.ts` ``
+ * or `"/tmp/a b.ts"`. One layer is stripped; nested decoration is not prose the
+ * menu should chase.
+ */
+const WRAPPING_QUOTES = /^(`|'|"){1}([\s\S]*)\1$/u
+
+/**
+ * Strip one symmetric wrapping quote/backtick layer off a candidate.
+ * @param value - candidate as the DOM carried it.
+ * @returns the undecorated candidate.
+ */
+export function undecoratePath(value: string): string {
+  let current = value.trim()
+  for (let guard = 0; guard < 2; guard += 1) {
+    const match = WRAPPING_QUOTES.exec(current)
+    const inner = match?.[2]
+    if (match === null || inner === undefined || inner === '') break
+    current = inner
+  }
+  return current
+}
+
+/**
+ * A position suffix an agent appends to point into a file: `:123`, `:123:45`
+ * (line, line:column) or `#L123`/`#L123-L130` (web blame/coverage style). The
+ * file itself is what every action needs, and the existence check would refuse
+ * the decorated form, so the suffix is split off before validation.
+ */
+const POSITION_SUFFIX = /(?::(\d{1,7})(?::(\d{1,7}))?|:?#L\d{1,7}(?:-L?\d{1,7})?)$/u
+
+/**
+ * Split a position suffix off one candidate path.
+ * @param value - candidate as the DOM carried it, already undecorated.
+ * @returns the bare path plus the leading line number when a suffix named one.
+ */
+export function splitPosition(value: string): { path: string; line?: number } {
+  const match = POSITION_SUFFIX.exec(value)
+  if (match === null) return { path: value }
+  const digits = match[1] ?? /#L(\d{1,7})/u.exec(match[0])?.[1]
+  const line = digits === undefined ? undefined : Number.parseInt(digits, 10)
+  return {
+    path: value.slice(0, match.index),
+    ...(line === undefined || !Number.isSafeInteger(line) ? {} : { line }),
+  }
+}
+
+/**
+ * Read one candidate into an acting path: strip the wrapping quote layer and
+ * the position suffix (quotes may wrap the whole `path:line` token, so both
+ * are stripped in turn), then apply the path shape test to what remains. A
+ * URL names no local file and stays a link.
+ * @param value - candidate as the DOM carried it.
+ * @returns the bare path and line, or undefined when nothing path-shaped remains.
+ */
+export function pathCandidateOf(value: string): { path: string; line?: number } | undefined {
+  if (value.length === 0 || value.length > 4096) return undefined
+  if (/^[a-z][a-z\d+.-]+:\/\//iu.test(value.trim())) return undefined
+  const first = splitPosition(undecoratePath(value))
+  const path = undecoratePath(first.path)
+  return looksLikePath(path)
+    ? { path, ...(first.line === undefined ? {} : { line: first.line }) }
+    : undefined
+}
+
 /** Whether one string is an absolute http(s) URL. */
 export function httpUrlOf(value: string): string | undefined {
   const trimmed = value.trim()
@@ -186,6 +257,31 @@ export function httpUrlOf(value: string): string | undefined {
   } catch {
     return undefined
   }
+}
+
+/**
+ * Whether a selected text span names the same URL after normalization. A bare
+ * selection of an origin (`https://example.com`) fails exact equality because
+ * `URL.toString()` appends the root slash, and prose trails punctuation after
+ * a pasted URL (`see https://example.com.`); both still name the URL.
+ * @param selection - the selected text.
+ * @param url - the URL the selection parses to.
+ * @returns true when the selection is the URL with only such dressing.
+ */
+function selectionNamesUrl(selection: string, url: string): boolean {
+  // Trailing dressing comes off in turns: prose punctuation after the URL, the
+  // URL's own root slash, and a hostname-final dot (`example.com.` parses as a
+  // valid FQDN, so the URL keeps the dot the selection never meant).
+  const dress = (value: string): string => {
+    let current = value.trim()
+    for (let round = 0; round < 3; round += 1) {
+      const next = current.replace(/[.,;:!?)]+$/u, '').replace(/\/$/u, '')
+      if (next === current) break
+      current = next
+    }
+    return current
+  }
+  return dress(selection) === dress(url)
 }
 
 /**
@@ -248,7 +344,10 @@ function chipTargetOf(node: Element | null): MenuTarget | undefined {
   const found = referenceChipOf(node)
   if (found === undefined) return undefined
   if (isPasteName(found.token)) return { kind: 'attachment', name: found.token, source: 'attachment' }
-  return looksLikePath(found.token) ? { kind: 'file', path: found.token, source: 'mention' } : undefined
+  const candidate = pathCandidateOf(found.token)
+  return candidate === undefined
+    ? undefined
+    : { kind: 'file', path: candidate.path, source: 'mention', ...(candidate.line === undefined ? {} : { line: candidate.line }) }
 }
 
 /**
@@ -275,11 +374,11 @@ function chipOf(node: Element | null): HTMLElement | undefined {
  * @param control - the path-carrying button.
  * @returns the full path, or undefined when the control publishes none.
  */
-function stampedPathOf(control: HTMLElement): string | undefined {
+function stampedPathOf(control: HTMLElement): { path: string; line?: number } | undefined {
   const stamped = control.getAttribute(FULL_PATH_ATTR)
-  if (stamped !== null && stamped !== '') return stamped
+  if (stamped !== null && stamped !== '') return pathCandidateOf(stamped) ?? undefined
   const title = control.title.trim()
-  return title !== '' && looksLikePath(title) ? title : undefined
+  return title === '' ? undefined : pathCandidateOf(title) ?? undefined
 }
 
 /**
@@ -292,14 +391,20 @@ function fileTargetOf(node: Element | null): MenuTarget | undefined {
   // A rendered `@` reference keeps the whole token on its `title`, so its target
   // is read out of the token; `data-ref-chip` is what marks it as one.
   if (chip.dataset.refChip === 'file') return chipTargetOf(node)
-  const path = stampedPathOf(chip)
-  if (path === undefined) return undefined
-  if (chip.closest(PRESENTED_ROW) !== null) return { kind: 'file', path, source: 'presented' }
-  if (chip.closest(PRODUCED_ROW) !== null) return { kind: 'file', path, source: 'produced' }
+  const found = stampedPathOf(chip)
+  if (found === undefined) return undefined
+  const target = (source: FileSource): MenuTarget => ({
+    kind: 'file',
+    path: found.path,
+    source,
+    ...(found.line === undefined ? {} : { line: found.line }),
+  })
+  if (chip.closest(PRESENTED_ROW) !== null) return target('presented')
+  if (chip.closest(PRODUCED_ROW) !== null) return target('produced')
   // Inline mentions are the only remaining `button[title]` the renderer builds
   // with a full path and an accessible label; everything else keeps its menu.
   if (chip.getAttribute('aria-label') === null) return undefined
-  return { kind: 'file', path, source: 'mention' }
+  return target('mention')
 }
 
 /**
@@ -322,16 +427,17 @@ function toolTargetOf(node: Element | null): MenuTarget | undefined {
   // afterwards. The text is read as text NODES because a glyph drawn inside the
   // chip contributes letters of its own — the `.css` artwork literally paints
   // `CSS` with an SVG `<text>` element — and those letters are not a path.
-  const path = stamped !== null && stamped !== ''
+  const raw = stamped !== null && stamped !== ''
     ? stamped
     : chipTextOf(button)
+  const found = pathCandidateOf(raw)
+  if (found === undefined) return undefined
   // An untouched chip carries the path as its text, where a separator is
   // required so a path-shaped word in prose never becomes a file target.
-  if (!looksLikePath(path)) return undefined
   if (stamped === null || stamped === '') {
-    if (!path.includes('/')) return undefined
+    if (!found.path.includes('/')) return undefined
   }
-  return { kind: 'file', path, source: 'tool' }
+  return { kind: 'file', path: found.path, source: 'tool', ...(found.line === undefined ? {} : { line: found.line }) }
 }
 
 /**
@@ -346,10 +452,15 @@ export function detectTarget(node: Element | null, selection = ''): MenuTarget |
     // The property is the resolved address, so a same-page `#anchor` or a
     // relative link would read as an absolute URL and steal the shell's own
     // navigation menu. Only the authored value decides.
-    const url = httpUrlOf(anchor.getAttribute('href') ?? '')
-    return url === undefined ? undefined : { kind: 'link', url }
+    const authored = anchor.getAttribute('href') ?? ''
+    const url = httpUrlOf(authored)
+    if (url !== undefined) return { kind: 'link', url }
+    // A `file:` anchor names a local file the Host knows how to translate; any
+    // other anchor (same-page, relative) falls through to the chip shapes so a
+    // file chip inside a link keeps its file menu.
+    if (authored.startsWith('file:')) return { kind: 'file', path: authored, source: 'mention' }
   }
   const selectionUrl = httpUrlOf(selection)
-  if (selectionUrl !== undefined && selection.trim() === selectionUrl) return { kind: 'link', url: selectionUrl }
+  if (selectionUrl !== undefined && selectionNamesUrl(selection, selectionUrl)) return { kind: 'link', url: selectionUrl }
   return fileTargetOf(node) ?? attachmentTargetOf(node) ?? toolTargetOf(node)
 }

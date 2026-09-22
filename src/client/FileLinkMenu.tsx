@@ -353,7 +353,10 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
         return
       }
       if (id === 'file.open') { withPath(path => { report(controller.open(sessionId, path)) }); return }
-      if (id === 'file.openInVscode') { withPath(path => { report(controller.openWith(sessionId, path, 'vscode')) }); return }
+      if (id === 'file.openInVscode') {
+        withPath(path => { report(controller.openWith(sessionId, path, 'vscode', file.kind === 'file' ? file.line : undefined)) })
+        return
+      }
       if (id === 'file.copyPath') { withPath(path => { report(controller.copyText(path), 'action.copied') }); return }
       if (id === 'file.saveAs') {
         withPath(path => {
@@ -364,7 +367,7 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
       if (id === 'file.reveal') { withPath(path => { report(controller.reveal(sessionId, path)) }); return }
       if (id.startsWith(OPEN_WITH_PREFIX)) {
         const app = id.slice(OPEN_WITH_PREFIX.length)
-        withPath(path => { report(controller.openWith(sessionId, path, app)) })
+        withPath(path => { report(controller.openWith(sessionId, path, app, file.kind === 'file' ? file.line : undefined)) })
       }
     } catch (error: unknown) { // a synchronous throw must not leave the menu half-applied
       setToast(t(errorKey(error instanceof MenuActionError ? error.code : 'generic')))
