@@ -322,7 +322,7 @@ describe('markdown workspace links', () => {
 
 describe('markdown renderer file-link chips', () => {
   const chip = () => deepest(
-    '<p><button type="button" class="Hx9_fileMention Kq2_fileLink" title="paper/ICLR2027/sections/appendix.tex">'
+    '<p><button type="button" class="_fileMention_uddqf_85 _fileLink_uddqf_59" title="paper/ICLR2027/sections/appendix.tex">'
     + '<svg width="12" height="12"></svg>appendix.tex:395</button></p>',
   )
 
@@ -334,7 +334,7 @@ describe('markdown renderer file-link chips', () => {
 
   it('claims the chip without a line suffix and still without an aria-label', () => {
     const node = deepest(
-      '<p><button type="button" class="Hx9_fileMention Kq2_fileLink" title="paper/ICLR2027/sections/appendix.tex">appendix.tex</button></p>',
+      '<p><button type="button" class="_fileMention_uddqf_85 _fileLink_uddqf_59" title="paper/ICLR2027/sections/appendix.tex">appendix.tex</button></p>',
     )
     expect(detectTarget(node)).toEqual({
       kind: 'file', path: 'paper/ICLR2027/sections/appendix.tex', source: 'mention',
@@ -343,7 +343,7 @@ describe('markdown renderer file-link chips', () => {
 
   it('leaves the chip alone when its title names no path', () => {
     const node = deepest(
-      '<p><button type="button" class="Hx9_fileMention Kq2_fileLink" title="外部资料">appendix.tex</button></p>',
+      '<p><button type="button" class="_fileMention_uddqf_85 _fileLink_uddqf_59" title="外部资料">appendix.tex</button></p>',
     )
     expect(detectTarget(node)).toBeUndefined()
   })

@@ -425,7 +425,10 @@ function fileTargetOf(node: Element | null): MenuTarget | undefined {
  */
 function isMarkdownFileLinkChip(chip: HTMLElement): boolean {
   for (const token of chip.classList) {
-    if (token.endsWith('fileMention') || token.endsWith('fileLink')) return true
+    // CSS-module hashes land on either side of the local name depending on
+    // the bundling package (`JXwHVq_fileLink` here, `_fileMention_uddqf_85`
+    // there), so the check is a containment, not an anchor.
+    if (token.includes('fileMention') || token.includes('fileLink')) return true
   }
   return false
 }
