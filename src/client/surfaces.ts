@@ -391,22 +391,44 @@ function fileTargetOf(node: Element | null): MenuTarget | undefined {
   // A rendered `@` reference keeps the whole token on its `title`, so its target
   // is read out of the token; `data-ref-chip` is what marks it as one.
   if (chip.dataset.refChip === 'file') return chipTargetOf(node)
-  const found = stampedPathOf(chip)
+  // The markdown renderer's own file-link chip (`button.fileMention.fileLink`,
+  // `title` = the fragment-free workspace path): citations like
+  // `[appendix.tex:395](paper/sections/appendix.tex#L395)` render as one, and
+  // the `:395` in the citation lives ONLY on the visible text — the DOM drops
+  // it. Legacy inline mentions instead carry any position on their `title`.
+  const markdownChip = isMarkdownFileLinkChip(chip)
+  const found = markdownChip
+    ? pathCandidateOf(chip.getAttribute('title') ?? '')
+    : stampedPathOf(chip)
   if (found === undefined) return undefined
+  const textLine = markdownChip ? splitPosition(chipTextOf(chip)).line : undefined
+  const line = textLine ?? found.line
   const target = (source: FileSource): MenuTarget => ({
     kind: 'file',
     path: found.path,
     source,
-    ...(found.line === undefined ? {} : { line: found.line }),
+    ...(line === undefined ? {} : { line }),
   })
   if (chip.closest(PRESENTED_ROW) !== null) return target('presented')
   if (chip.closest(PRODUCED_ROW) !== null) return target('produced')
-  // Inline mentions are the only remaining `button[title]` the renderer builds
-  // with a full path and an accessible label; everything else keeps its menu.
-  if (chip.getAttribute('aria-label') === null) return undefined
+  // Inline mentions and markdown file links are the remaining `button[title]`
+  // shapes the renderer builds with a full path; everything else keeps its menu.
+  if (!markdownChip && chip.getAttribute('aria-label') === null) return undefined
   return target('mention')
 }
 
+/**
+ * Whether one button is the markdown renderer's file-link chip: CSS-module
+ * class names keep their local tail (`…_fileMention` / `…_fileLink`).
+ * @param chip - the candidate `button[title]`.
+ * @returns true when a class token names the markdown file-link shapes.
+ */
+function isMarkdownFileLinkChip(chip: HTMLElement): boolean {
+  for (const token of chip.classList) {
+    if (token.endsWith('fileMention') || token.endsWith('fileLink')) return true
+  }
+  return false
+}
 /**
  * The path button one tool card renders for the file its call names.
  *
