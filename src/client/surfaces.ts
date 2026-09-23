@@ -455,12 +455,54 @@ export function detectTarget(node: Element | null, selection = ''): MenuTarget |
     const authored = anchor.getAttribute('href') ?? ''
     const url = httpUrlOf(authored)
     if (url !== undefined) return { kind: 'link', url }
-    // A `file:` anchor names a local file the Host knows how to translate; any
-    // other anchor (same-page, relative) falls through to the chip shapes so a
-    // file chip inside a link keeps its file menu.
+    // A `file:` anchor names a local file the Host knows how to translate.
     if (authored.startsWith('file:')) return { kind: 'file', path: authored, source: 'mention' }
+    // A markdown link to a workspace file — the shape agents emit for
+    // citations (`paper/sections/04_experiments.tex#L34`) — is a file target:
+    // the fragment supplies the line for editors that jump, and the Host
+    // resolves the relative path against the workspace root.
+    const linked = linkedFileOf(authored)
+    if (linked !== undefined) {
+      return { kind: 'file', path: linked.path, source: 'mention', ...(linked.line === undefined ? {} : { line: linked.line }) }
+    }
   }
   const selectionUrl = httpUrlOf(selection)
   if (selectionUrl !== undefined && selectionNamesUrl(selection, selectionUrl)) return { kind: 'link', url: selectionUrl }
   return fileTargetOf(node) ?? attachmentTargetOf(node) ?? toolTargetOf(node)
+}
+
+/**
+ * Read one relative anchor href as a workspace file target.
+ * @param authored - the href exactly as authored (attribute value).
+ * @returns the path with any position fragment (`#L34`, `#L12-L30`) or line
+ * suffix (`:34`) split off, or undefined when the href names no path.
+ */
+export function linkedFileOf(authored: string): { path: string; line?: number } | undefined {
+  const trimmed = authored.trim()
+  if (trimmed === '' || trimmed.startsWith('file:')) return undefined
+  // Any scheme (https:, mailto:, …) is not a workspace path; the http shapes
+  // were already handled as links by the caller.
+  if (/^[a-z][a-z\d+.-]*:/iu.test(trimmed)) return undefined
+  const hashIndex = trimmed.indexOf('#')
+  const rawPath = hashIndex === -1 ? trimmed : trimmed.slice(0, hashIndex)
+  const fragment = hashIndex === -1 ? '' : trimmed.slice(hashIndex + 1)
+  // A `#L34`/`#L34-L90` fragment is an editor jump, not part of the path;
+  // any other fragment is dropped the same way (an anchor hash never names
+  // file content).
+  const fragmentLine = /^L(\d{1,7})(?:-L?\d{1,7})?$/u.exec(fragment)?.[1]
+  let decoded = rawPath
+  try {
+    decoded = decodeURIComponent(rawPath)
+  } catch {
+    // A href the renderer percent-encoded without valid escapes stays raw.
+  }
+  const found = pathCandidateOf(decoded)
+  if (found === undefined) return undefined
+  // A file-ish last segment (carries a dot) is required: an extensionless
+  // relative href may be same-app navigation, which stays with the shell.
+  const lastSegment = found.path.split(/[\\/]/u).filter(Boolean).at(-1) ?? ''
+  if (!lastSegment.includes('.')) return undefined
+  const fragmentNumber = fragmentLine === undefined ? undefined : Number.parseInt(fragmentLine, 10)
+  const line = fragmentNumber ?? found.line
+  return { path: found.path, ...(line === undefined ? {} : { line }) }
 }

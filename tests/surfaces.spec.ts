@@ -28,9 +28,14 @@ describe('detectTarget', () => {
     expect(detectTarget(node)).toBeUndefined()
   })
 
-  it('leaves a relative link to the shell', () => {
-    const node = deepest('<p><a href="/docs/guide">guide</a></p>')
-    expect(detectTarget(node)).toBeUndefined()
+  it('claims a relative link that names a file, and leaves extensionless paths to the shell', () => {
+    // A relative href naming a file is now a file target (agents cite sources
+    // as markdown links); an extensionless href (`/docs/guide`) stays with the
+    // shell, which owns same-app navigation.
+    expect(detectTarget(deepest('<p><a href="/docs/guide.md">guide</a></p>'))).toEqual({
+      kind: 'file', path: '/docs/guide.md', source: 'mention',
+    })
+    expect(detectTarget(deepest('<p><a href="/docs/guide">guide</a></p>'))).toBeUndefined()
   })
 
   it('claims a delivered file card', () => {
@@ -274,5 +279,43 @@ describe('position suffixes and decoration', () => {
     // A same-page anchor wrapping plain text still belongs to the shell.
     const samePage = deepest('<a href="#section">跳转</a>')
     expect(detectTarget(samePage)).toBeUndefined()
+  })
+})
+
+describe('markdown workspace links', () => {
+  const anchor = (href: string) => deepest(`<p><a href="${href}">04_experiments.tex:34</a></p>`)
+
+  it('claims a relative citation link with an L-fragment and carries the line', () => {
+    expect(detectTarget(anchor('paper/ICLR2027/sections/04_experiments.tex#L34'))).toEqual({
+      kind: 'file', path: 'paper/ICLR2027/sections/04_experiments.tex', source: 'mention', line: 34,
+    })
+  })
+
+  it('takes the first line of a range fragment', () => {
+    expect(detectTarget(anchor('paper/sections/table_sim.tex#L72-L90'))).toEqual({
+      kind: 'file', path: 'paper/sections/table_sim.tex', source: 'mention', line: 72,
+    })
+  })
+
+  it('claims a plain relative link without a line', () => {
+    expect(detectTarget(anchor('paper/ICLR2027/sections/appendix.tex'))).toEqual({
+      kind: 'file', path: 'paper/ICLR2027/sections/appendix.tex', source: 'mention',
+    })
+  })
+
+  it('decodes percent-encoded hrefs and drops non-line fragments', () => {
+    expect(detectTarget(anchor('notes/my%20notes.md'))).toEqual({
+      kind: 'file', path: 'notes/my notes.md', source: 'mention',
+    })
+    expect(detectTarget(anchor('README.md#section'))).toEqual({
+      kind: 'file', path: 'README.md', source: 'mention',
+    })
+  })
+
+  it('keeps http anchors as links and still reads a line suffix on a relative href', () => {
+    expect(detectTarget(anchor('https://example.com/x'))).toEqual({ kind: 'link', url: 'https://example.com/x' })
+    expect(detectTarget(anchor('src/a.ts:42'))).toEqual({
+      kind: 'file', path: 'src/a.ts', source: 'mention', line: 42,
+    })
   })
 })

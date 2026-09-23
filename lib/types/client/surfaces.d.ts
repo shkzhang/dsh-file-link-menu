@@ -156,4 +156,14 @@ export declare function referencePathOf(title: string): string | undefined;
  * @returns the target, or undefined when the event must stay with the shell.
  */
 export declare function detectTarget(node: Element | null, selection?: string): MenuTarget | undefined;
+/**
+ * Read one relative anchor href as a workspace file target.
+ * @param authored - the href exactly as authored (attribute value).
+ * @returns the path with any position fragment (`#L34`, `#L12-L30`) or line
+ * suffix (`:34`) split off, or undefined when the href names no path.
+ */
+export declare function linkedFileOf(authored: string): {
+    path: string;
+    line?: number;
+} | undefined;
 //# sourceMappingURL=surfaces.d.ts.map
