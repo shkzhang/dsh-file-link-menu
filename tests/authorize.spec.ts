@@ -66,9 +66,18 @@ describe('authorizePath', () => {
     expect(decision.ok).toBe(false)
   })
 
-  it('refuses a symlink pointing outside the workspace', async () => {
+  it('accepts a user-placed symlink that points outside the workspace', async () => {
+    // The link itself lives inside the workspace: the user placed it, so its
+    // target is as reachable as the link is — judge confinement on the
+    // unresolved path, and hand over the resolved target.
     await symlink(join(outside, 'secret.txt'), join(root, 'link.txt'))
     const decision = await authorizePath({ workspace: root }, join(root, 'link.txt'))
+    expect(decision.ok).toBe(true)
+    if (decision.ok) expect(decision.value.path).toBe(join(outside, 'secret.txt'))
+  })
+
+  it('still refuses a bare absolute path outside every root', async () => {
+    const decision = await authorizePath({ workspace: root }, join(outside, 'secret.txt'))
     expect(decision).toEqual({ ok: false, refusal: { status: 403, error: 'outside-workspace' } })
   })
 

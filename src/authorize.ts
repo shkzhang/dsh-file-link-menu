@@ -126,6 +126,13 @@ export async function authorizePath(roots: AdmittedRoots | undefined, rawPath: u
     : workspace === undefined ? undefined : resolve(workspace, expanded)
   if (candidate === undefined) return { ok: false, refusal: { status: 409, error: 'no-workspace' } }
 
+  // Confinement is judged on BOTH spellings of the path: the symlink-resolved
+  // real path, and the unresolved literal the client sent. A link the user
+  // placed inside the workspace may deliberately point outside it (a synced
+  // folder, a checkout elsewhere) — its target is then as reachable as the
+  // link is, and refusing it would make every such link dead. A bare path
+  // with no root relation at all still refuses: nothing ties it to the
+  // workspace.
   let real: string
   let info: Awaited<ReturnType<typeof stat>>
   try {
@@ -135,7 +142,14 @@ export async function authorizePath(roots: AdmittedRoots | undefined, rawPath: u
     return { ok: false, refusal: { status: 404, error: 'missing' } }
   }
 
-  const inside = admitted.some(root => real === root || real.startsWith(root + sep))
+  const inside = admitted.some(
+    root => isWithin(real, root) || isWithin(candidate, root),
+  )
   if (!inside) return { ok: false, refusal: { status: 403, error: 'outside-workspace' } }
   return { ok: true, value: { path: real, isDirectory: info.isDirectory(), size: info.size } }
+}
+
+/** Whether one absolute path is the root itself or lies inside it. */
+function isWithin(path: string, root: string): boolean {
+  return path === root || path.startsWith(root + sep)
 }
