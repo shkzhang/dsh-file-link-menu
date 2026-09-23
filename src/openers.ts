@@ -6,6 +6,7 @@
  * application table mirrors the ids the shell's own open-in-app catalog
  * publishes, so a menu row can reuse the catalog's icon route.
  */
+import { accessSync } from 'node:fs'
 import { access, constants } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -160,6 +161,27 @@ export function urlArgv(url: string, platform: CapsPlatform): readonly string[] 
 }
 
 /**
+ * Resolve one macOS bundle's own CLI binary (VSCode forks ship
+ * `Contents/Resources/app/bin/<cli>`).
+ * @param app - the app record whose bundle to look in.
+ * @returns the CLI path, or undefined when no bundle on this host carries it.
+ */
+function macBundledCli(app: AppRecord): string | undefined {
+  if (app.macBundle === undefined || app.cli === undefined) return undefined
+  const dirs = app.macDir === undefined ? macApplicationDirs() : [app.macDir]
+  for (const dir of dirs) {
+    const candidate = join(dir, app.macBundle, 'Contents', 'Resources', 'app', 'bin', app.cli)
+    try {
+      accessSync(candidate, constants.X_OK)
+      return candidate
+    } catch {
+      continue
+    }
+  }
+  return undefined
+}
+
+/**
  * Command opening one path with a probed application.
  * @param appId - id from {@link probeApps}.
  * @param path - absolute path accepted by `authorizePath`.
@@ -167,6 +189,7 @@ export function urlArgv(url: string, platform: CapsPlatform): readonly string[] 
  * @param platform - narrowed host platform.
  * @param line - line a position suffix named; VSCode-fork editors land on it
  * through `--goto`, every other launch ignores it.
+ * @param bundledCliOf - override for the macOS bundled-CLI lookup (tests).
  * @returns argv, or undefined when this app does not launch here.
  */
 export function appArgv(
@@ -175,11 +198,19 @@ export function appArgv(
   isDirectory: boolean,
   platform: CapsPlatform,
   line?: number,
+  bundledCliOf: (app: AppRecord) => string | undefined = macBundledCli,
 ): readonly string[] | undefined {
   const app = APPS.find(candidate => candidate.id === appId)
   if (app === undefined) return undefined
   const target = app.directory === true ? (isDirectory ? path : dirnameOf(path)) : path
   const goto = line !== undefined && app.goto === true && app.directory !== true && !isDirectory
+  if (goto) {
+    // `open -a` cannot hand arguments to an already-running editor — the jump
+    // silently degrades to just activating it. The bundle's own CLI talks to
+    // the running instance over its IPC socket, so prefer it whenever present.
+    const bundledCli = bundledCliOf(app)
+    if (bundledCli !== undefined) return [bundledCli, '--goto', `${target}:${String(line)}`]
+  }
   if (platform === 'darwin') {
     if (app.macApp === undefined) return undefined
     return goto

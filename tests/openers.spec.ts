@@ -65,3 +65,28 @@ describe('host probes', () => {
     expect(await fileManagerOf('win32')).toBe('explorer')
   })
 })
+
+describe('goto line launching on darwin', () => {
+  const fakeBundledCli = (cliPath: string) => (app: { macBundle?: string }) =>
+    app.macBundle === undefined ? undefined : cliPath
+
+  it('prefers the bundle CLI, which reaches a running editor', () => {
+    const argv = appArgv('vscode', '/w/a.ts', false, 'darwin', 34, fakeBundledCli('/Applications/VS Code.app/Contents/Resources/app/bin/code'))
+    expect(argv).toEqual([
+      '/Applications/VS Code.app/Contents/Resources/app/bin/code',
+      '--goto', '/w/a.ts:34',
+    ])
+  })
+
+  it('falls back to open -a --args when the bundle carries no CLI', () => {
+    const argv = appArgv('vscode', '/w/a.ts', false, 'darwin', 34, () => undefined)
+    expect(argv).toEqual(['open', '-a', 'Visual Studio Code', '--args', '--goto', '/w/a.ts:34'])
+  })
+
+  it('ignores the line for non-goto editors and directory apps', () => {
+    const zed = appArgv('zed', '/w/a.ts', false, 'darwin', 34, fakeBundledCli('/x/code'))
+    expect(zed).toEqual(['open', '-a', 'Zed', '/w/a.ts'])
+    const ghostty = appArgv('ghostty', '/w/dir', true, 'darwin', 34, fakeBundledCli('/x/code'))
+    expect(ghostty?.join(' ')).not.toContain('--goto')
+  })
+})

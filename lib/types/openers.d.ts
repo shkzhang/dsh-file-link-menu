@@ -1,6 +1,24 @@
 import type { CapsFileManager, CapsPlatform } from './shared.ts';
 /** Node's platform narrowed to what this plugin distinguishes. */
 export declare function platformOf(): CapsPlatform;
+/** One launchable application: where to probe it, and how to start it. */
+interface AppRecord {
+    readonly id: string;
+    /** macOS bundle probed under the application directories. */
+    readonly macBundle?: string;
+    /** macOS `open -a` application name. */
+    readonly macApp?: string;
+    /** Executable probed on `PATH` on every other platform. */
+    readonly cli?: string;
+    /** Fixed arguments a CLI launch takes before the target. */
+    readonly cliArgs?: readonly string[];
+    /** Launch the containing directory rather than the file itself. */
+    readonly directory?: boolean;
+    /** Directory this record's bundle is probed in, default the application dirs. */
+    readonly macDir?: string;
+    /** Understands the VSCode-fork `--goto <path>:<line>` position argument. */
+    readonly goto?: boolean;
+}
 /**
  * Probe which applications this Host can actually launch.
  * @param platform - narrowed host platform.
@@ -41,7 +59,9 @@ export declare function urlArgv(url: string, platform: CapsPlatform): readonly s
  * @param platform - narrowed host platform.
  * @param line - line a position suffix named; VSCode-fork editors land on it
  * through `--goto`, every other launch ignores it.
+ * @param bundledCliOf - override for the macOS bundled-CLI lookup (tests).
  * @returns argv, or undefined when this app does not launch here.
  */
-export declare function appArgv(appId: string, path: string, isDirectory: boolean, platform: CapsPlatform, line?: number): readonly string[] | undefined;
+export declare function appArgv(appId: string, path: string, isDirectory: boolean, platform: CapsPlatform, line?: number, bundledCliOf?: (app: AppRecord) => string | undefined): readonly string[] | undefined;
+export {};
 //# sourceMappingURL=openers.d.ts.map
