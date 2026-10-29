@@ -26,8 +26,8 @@ import { appArgv, defaultOpenArgv, desktopAvailable, fileManagerOf, platformOf, 
 import {
   ATTACHMENT_ROUTE, CAPS_ROUTE, DOWNLOAD_LINK_ROUTE, DOWNLOAD_ROUTE, LINK_REDIRECT_LIMIT, LINK_TIMEOUT_MS,
   MAX_BODY_BYTES, MAX_FILE_BYTES, MAX_LINK_BYTES, OPEN_ROUTE, OPEN_URL_ROUTE, OPEN_WITH_ROUTE, REVEAL_ROUTE,
-  SAVE_AS_ROUTE, SAVE_LINK_AS_ROUTE,
-  type ActionPayload, type AttachmentPayload, type CapsPayload, type SavedPayload,
+  SAVE_AS_ROUTE, SAVE_LINK_AS_ROUTE, STAT_ROUTE,
+  type ActionPayload, type AttachmentPayload, type CapsPayload, type SavedPayload, type StatPayload,
 } from './shared.ts'
 
 /** One HTTP route, as `webServer.register` expects it. */
@@ -506,6 +506,28 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
         if (argv === undefined) { sendFailure(response, 501, 'unsupported-platform'); return }
         run(argv)
         sendJson(response, 200, { ok: true } satisfies ActionPayload)
+      }),
+    },
+    {
+      kind: 'exact',
+      path: STAT_ROUTE,
+      handler: guarded(async (request, response) => {
+        if (rejected(request, response)) return
+        if (request.method !== 'POST') { sendMethodNotAllowed(response, 'POST'); return }
+        const body = await readJsonBody(request)
+        if (body === undefined) { sendFailure(response, 400, 'bad-request'); return }
+        // The same confinement every acting route applies: a token the browser
+        // read off a message body is untrusted until the Host resolves it into
+        // an admitted root, and a refusal (404 missing included) is the answer
+        // the caller turns into "no chip here".
+        const target = await resolved(response, body.sessionId, body.path)
+        if (target === undefined) return
+        sendJson(response, 200, {
+          ok: true,
+          path: target.path,
+          isDirectory: target.isDirectory,
+          size: target.size,
+        } satisfies StatPayload)
       }),
     },
     {

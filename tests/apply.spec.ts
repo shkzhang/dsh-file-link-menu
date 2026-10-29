@@ -62,6 +62,7 @@ describe('host plugin face', () => {
       '/api/dsh-file-link-menu/attachment',
       '/api/dsh-file-link-menu/open',
       '/api/dsh-file-link-menu/reveal',
+      '/api/dsh-file-link-menu/stat',
       '/api/dsh-file-link-menu/open-with',
       '/api/dsh-file-link-menu/download',
       '/api/dsh-file-link-menu/open-url',
@@ -78,7 +79,7 @@ describe('host plugin face', () => {
       connection: { requestRejection: () => undefined },
     })
     expect(() => { apply(ctx as never) }).not.toThrow()
-    expect(recorder).toHaveLength(10)
+    expect(recorder).toHaveLength(11)
   })
 
   it('warns instead of throwing when the route carrier is missing', () => {
@@ -95,7 +96,7 @@ describe('host plugin face', () => {
       sessionQuery: { readSession: async () => { throw new Error('session store offline') } },
     })
     apply(ctx as never)
-    expect(recorder).toHaveLength(10)
+    expect(recorder).toHaveLength(11)
     expect(warnings).toEqual([])
   })
 })

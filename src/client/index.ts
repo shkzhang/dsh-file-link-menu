@@ -15,11 +15,13 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { FileLinkMenuController } from './controller.ts'
 import { attachChipEnhancement } from './enhance.ts'
+import { attachInlinePathChips } from './inline.ts'
 import { createIconFactory } from './icons.ts'
 import { FileLinkMenuSurface, type FileLinkMenuInjected } from './FileLinkMenu.tsx'
 import { en, NS, zh } from './locales.ts'
 import { previewFileInSidebar, type SidebarRightService } from './preview.ts'
 import './chips.module.css'
+import './inline.module.css'
 
 /** Required services for locale registration and the overlay contribution. */
 export const inject = ['slots', 'locale']
@@ -78,6 +80,24 @@ export function apply(ctx: ClientContext): void {
       () => attachChipEnhancement(createIconFactory()).dispose,
       'dsh-file-link-menu: path chips',
     )
+    // The inline chip layer needs the Session on screen: the stat route
+    // resolves a relative token against that Session's workspace, and a click
+    // acts on the file through it. The overlay contribution's inject runs per
+    // conversation, so the holder it writes is what this layer reads — the
+    // DOM pass itself, like the chip display layer, is page-wide.
+    const session = { id: '' }
+    const quietOpen = (path: string, isDirectory: boolean): void => {
+      const sid = session.id
+      if (sid === '') return
+      void (isDirectory ? controller.reveal(sid, path) : controller.open(sid, path)).catch(() => {})
+    }
+    ctx.effect(
+      () => attachInlinePathChips({
+        stat: async token => session.id === '' ? null : await controller.stat(session.id, token),
+        open: quietOpen,
+      }).dispose,
+      'dsh-file-link-menu: inline path chips',
+    )
     // The composer's overlay anchor, not the Session header: the header is not
     // rendered while a Session has no messages yet, and that is exactly the
     // Session whose composer holds a freshly attached file. Both the menu and
@@ -97,6 +117,7 @@ export function apply(ctx: ClientContext): void {
         const picker = optionalService<DirectoryPickerService>(ctx, 'uiWorkspace')
         // Without the right Sidebar an attachment click opens the file instead.
         const sidebar = optionalService<SidebarRightService>(ctx, 'sidebarRight')
+        session.id = sessionId ?? ''
         return {
           sessionId: sessionId ?? '',
           controller,

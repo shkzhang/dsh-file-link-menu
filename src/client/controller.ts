@@ -5,8 +5,8 @@
  */
 import {
   ATTACHMENT_ROUTE, CAPS_ROUTE, DOWNLOAD_LINK_ROUTE, DOWNLOAD_ROUTE, OPEN_ROUTE, OPEN_URL_ROUTE, OPEN_WITH_ROUTE,
-  REVEAL_ROUTE, SAVE_AS_ROUTE, SAVE_LINK_AS_ROUTE,
-  type ActionPayload, type AttachmentRequest, type CapsPayload,
+  REVEAL_ROUTE, SAVE_AS_ROUTE, SAVE_LINK_AS_ROUTE, STAT_ROUTE,
+  type ActionPayload, type AttachmentRequest, type CapsPayload, type PathRequest, type StatPayload,
 } from '../shared.ts'
 
 /** One action failure carrying the Host's stable code. */
@@ -86,6 +86,40 @@ export class FileLinkMenuController {
   /** Select one Session file in the Host file manager. */
   async reveal(sessionId: string, path: string): Promise<void> {
     await this.mutate(REVEAL_ROUTE, { sessionId, path })
+  }
+
+  /**
+   * Resolve one token a message body carried to the path it names here.
+   *
+   * The inline chip layer asks this before it wraps a token: only a path the
+   * Host confirms becomes a chip, so prose that merely looks like a path keeps
+   * its plain rendering. Every refusal — missing, outside every admitted root,
+   * unauthenticated — answers null alike, because the caller only cares
+   * whether a chip belongs there.
+   * @param sessionId - Session whose workspace resolves a relative token.
+   * @param path - token exactly as the message wrote it.
+   * @returns the resolved absolute path and what it names, or null.
+   */
+  async stat(sessionId: string, path: string): Promise<{ path: string; isDirectory: boolean } | null> {
+    let response: Response
+    try {
+      response = await fetch(new URL(STAT_ROUTE, hostBase()), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId, path } satisfies PathRequest),
+      })
+    } catch {
+      return null
+    }
+    if (!response.ok) return null
+    try {
+      const payload = await response.json() as StatPayload
+      return payload.ok === true && typeof payload.path === 'string' && payload.path !== ''
+        ? { path: payload.path, isDirectory: payload.isDirectory === true }
+        : null
+    } catch {
+      return null
+    }
   }
 
   /**

@@ -104,6 +104,7 @@ export const CHIP_SELECTOR = [
   '[data-produced-files-row] button[title]',
   'code > button[title]',
   'button[data-ref-chip="file"][title]',
+  'button[data-flm-inline]',
 ].join(', ')
 
 /**
@@ -219,12 +220,16 @@ export function recognizeChip(element: Element | null): ChipTarget | undefined {
       ? 'produced'
       : element.dataset.refChip === 'file'
         ? 'reference'
-        // Inline mentions are the remaining `button[title]` the markdown
-        // renderer builds with a path and an accessible label; every other
-        // button keeps its rendering.
-        : element.parentElement?.tagName === 'CODE' && element.getAttribute('aria-label') !== null
+        // A chip the inline layer wrapped (`inline.ts`) is dressed like a
+        // mention: its stamp and title carry the full path the Host resolved.
+        : element.dataset.flmInline !== undefined
           ? 'mention'
-          : undefined
+          // Inline mentions are the remaining `button[title]` the markdown
+          // renderer builds with a path and an accessible label; every other
+          // button keeps its rendering.
+          : element.parentElement?.tagName === 'CODE' && element.getAttribute('aria-label') !== null
+            ? 'mention'
+            : undefined
   if (shape === undefined) return undefined
   const path = pathOf(element, shape)
   return path === undefined ? undefined : { element, shape, path }

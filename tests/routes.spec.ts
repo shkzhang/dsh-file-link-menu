@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { buildRoutes, type RouteDefinition } from '../src/routes.ts'
 import {
   ATTACHMENT_ROUTE, CAPS_ROUTE, DOWNLOAD_ROUTE, OPEN_ROUTE, OPEN_URL_ROUTE, OPEN_WITH_ROUTE, REVEAL_ROUTE,
-  SAVE_AS_ROUTE, SAVE_LINK_AS_ROUTE,
+  SAVE_AS_ROUTE, SAVE_LINK_AS_ROUTE, STAT_ROUTE,
 } from '../src/shared.ts'
 
 /** Response sink recording status, headers, and body bytes. */
@@ -263,6 +263,39 @@ describe('file routes', () => {
     const response = await call(DOWNLOAD_ROUTE, 'GET', url)
     expect(response.statusCode).toBe(403)
     expect(response.body()).not.toContain('secret')
+  })
+})
+
+describe('POST stat', () => {
+  it('answers a file the workspace holds with its resolved path', async () => {
+    const path = join(root, 'docs', '方案.docx')
+    await mkdir(join(root, 'docs'), { recursive: true })
+    await writeFile(path, 'x')
+    const response = await call(STAT_ROUTE, 'POST', STAT_ROUTE, { sessionId: 's1', path: 'docs/方案.docx' })
+    expect(response.statusCode).toBe(200)
+    expect(json(response)).toMatchObject({ ok: true, isDirectory: false })
+    expect(json(response).path).toBe(await realpath(path))
+  })
+
+  it('answers a directory as one', async () => {
+    await mkdir(join(root, 'docs'), { recursive: true })
+    const response = await call(STAT_ROUTE, 'POST', STAT_ROUTE, { sessionId: 's1', path: 'docs' })
+    expect(response.statusCode).toBe(200)
+    expect(json(response)).toMatchObject({ ok: true, isDirectory: true })
+  })
+
+  it('refuses a missing path, an outside path, and a foreign method alike', async () => {
+    expect((await call(STAT_ROUTE, 'POST', STAT_ROUTE, { sessionId: 's1', path: join(root, 'gone.md') })).statusCode).toBe(404)
+    const alien = join(outside, 'alien.txt')
+    await writeFile(alien, 'x')
+    expect((await call(STAT_ROUTE, 'POST', STAT_ROUTE, { sessionId: 's1', path: alien })).statusCode).toBe(403)
+    expect((await call(STAT_ROUTE, 'GET', STAT_ROUTE)).statusCode).toBe(405)
+  })
+
+  it('stands behind the trust fence', async () => {
+    rejections = [401]
+    expect((await call(STAT_ROUTE, 'POST', STAT_ROUTE, { sessionId: 's1', path: root })).statusCode).toBe(401)
+    expect(argv).toHaveLength(0)
   })
 })
 
