@@ -92,6 +92,36 @@ describe('wrapping', () => {
     expect(host.querySelector(`[${INLINE_ATTR}]`)!.className).toBe('JXwHVq_fileLink JXwHVq_fileMention')
   })
 
+  it('never copies a tool-row class, even when the tool button comes first', async () => {
+    // The tool card's path button shares the chip class names but is laid out
+    // as a full row; copying its classes broke every wrapped chip onto its
+    // own line. `querySelector` answers in document order, so the tool
+    // button must lose to the inline mention chip behind it — and to no one
+    // when it is the only candidate.
+    const withMention = mount(
+      '<div data-tool="1"><p><button class="JXwHVq_fileLink_row">row</button></p></div>'
+      + '<code><button class="JXwHVq_fileLink JXwHVq_fileMention" title="/w/other.md">other.md</button></code>'
+      + '<p>见 /w/a.ts</p>',
+    )
+    layer = attachInlinePathChips({
+      stat: async token => token === '/w/a.ts' ? { path: '/w/a.ts', isDirectory: false } : null,
+      open: () => {},
+    })
+    await vi.waitFor(() => { expect(withMention.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull() })
+    expect(withMention.querySelector(`[${INLINE_ATTR}]`)!.className).toBe('JXwHVq_fileLink JXwHVq_fileMention')
+
+    // The second scenario must not see the first one's observer or chips.
+    layer.dispose()
+    withMention.remove()
+    const toolOnly = mount('<div data-tool="1"><p><button class="JXwHVq_fileLink_row">row</button></p></div><p>见 /w/b.ts</p>')
+    layer = attachInlinePathChips({
+      stat: async token => token === '/w/b.ts' ? { path: '/w/b.ts', isDirectory: false } : null,
+      open: () => {},
+    })
+    await vi.waitFor(() => { expect(toolOnly.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull() })
+    expect(toolOnly.querySelector(`[${INLINE_ATTR}]`)!.className).toBe('')
+  })
+
   it('marks a confirmed directory as one and stamps the resolved absolute path', async () => {
     const host = mount('<p>目录 /Users/a/通用版/materials 里。</p>')
     attachWith({ '/Users/a/通用版/materials': { path: '/Users/a/通用版/materials', isDirectory: true } })

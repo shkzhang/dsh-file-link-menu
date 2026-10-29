@@ -184,10 +184,17 @@ export function extractPathCandidates(text: string): readonly { readonly token: 
  */
 function officialChipClass(): string | undefined {
   if (typeof document === 'undefined' || document.body === null) return undefined
-  const template = document.querySelector(
-    'button[class*="fileMention"], button[class*="fileLink"], [data-tool] button[class*="_fileLink"]',
-  )
-  return template?.getAttribute('class') ?? undefined
+  // Query in priority order, first hit wins: the renderer's own inline mention
+  // chip and the rendered @ reference are the shapes a wrapped path resembles.
+  // A tool card's path button shares the local class name but is laid out as
+  // a full row — copying its classes made every wrapped chip break its own
+  // line — and `querySelector` answers in document order, so the tool button
+  // must not even sit in one selector list with the inline shapes.
+  for (const selector of ['code > button[title]', 'button[data-ref-chip="file"]', 'button[class*="fileMention"]']) {
+    const dressed = document.querySelector(selector)?.getAttribute('class') ?? undefined
+    if (dressed !== undefined && dressed !== '') return dressed
+  }
+  return undefined
 }
 
 /** What one chip layer attachment needs from its host. */
