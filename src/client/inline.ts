@@ -170,6 +170,26 @@ export function extractPathCandidates(text: string): readonly { readonly token: 
   return [...found.slice(0, absolutes), ...relatives]
 }
 
+/**
+ * The class name an official chip of the same kind carries, to dress a wrapped
+ * chip exactly like the shell dresses its own.
+ *
+ * The official classes are CSS-module tokens with build hashes on the local
+ * names (`JXwHVq_fileLink`), so they cannot be spelled out here; a chip
+ * already on the page is the only spelling that is always current. The lookup
+ * prefers an inline mention chip (the shape a wrapped path most resembles) and
+ * falls back to a tool path button's classes; with neither on the page the
+ * wrapped chip keeps this layer's minimal sheet.
+ * @returns the class attribute value to copy, or undefined when none exists.
+ */
+function officialChipClass(): string | undefined {
+  if (typeof document === 'undefined' || document.body === null) return undefined
+  const template = document.querySelector(
+    'button[class*="fileMention"], button[class*="fileLink"], [data-tool] button[class*="_fileLink"]',
+  )
+  return template?.getAttribute('class') ?? undefined
+}
+
 /** What one chip layer attachment needs from its host. */
 export interface InlineChipOptions {
   /**
@@ -238,6 +258,8 @@ export function attachInlinePathChips(options: InlineChipOptions): InlineChipLay
     const middle = node.splitText(start)
     const chip = node.ownerDocument!.createElement('button')
     chip.type = 'button'
+    const dressed = officialChipClass()
+    if (dressed !== undefined) chip.className = dressed
     chip.setAttribute(INLINE_ATTR, '')
     chip.setAttribute(INLINE_KIND_ATTR, resolved.isDirectory ? 'dir' : 'file')
     chip.setAttribute(FULL_PATH_ATTR, resolved.path)

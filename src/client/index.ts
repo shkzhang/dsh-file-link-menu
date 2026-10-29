@@ -85,11 +85,29 @@ export function apply(ctx: ClientContext): void {
     // acts on the file through it. The overlay contribution's inject runs per
     // conversation, so the holder it writes is what this layer reads — the
     // DOM pass itself, like the chip display layer, is page-wide.
-    const session = { id: '' }
+    const session = { id: '', preview: undefined as ((path: string) => void) | undefined }
+    // A chip click matches the official chips' primary action: a file opens
+    // in the right Sidebar when it is composed, the default application
+    // otherwise; a directory has no Sidebar type and reveals in the file
+    // manager instead.
     const quietOpen = (path: string, isDirectory: boolean): void => {
       const sid = session.id
       if (sid === '') return
-      void (isDirectory ? controller.reveal(sid, path) : controller.open(sid, path)).catch(() => {})
+      if (isDirectory) {
+        void controller.reveal(sid, path).catch(() => {})
+        return
+      }
+      if (session.preview !== undefined) {
+        try {
+          session.preview(path)
+        } catch {
+          // A composed editor may refuse the file; the default application
+          // is the fallback that never depends on composition.
+          void controller.open(sid, path).catch(() => {})
+        }
+        return
+      }
+      void controller.open(sid, path).catch(() => {})
     }
     ctx.effect(
       () => attachInlinePathChips({
@@ -118,6 +136,9 @@ export function apply(ctx: ClientContext): void {
         // Without the right Sidebar an attachment click opens the file instead.
         const sidebar = optionalService<SidebarRightService>(ctx, 'sidebarRight')
         session.id = sessionId ?? ''
+        session.preview = sidebar === undefined || sessionId === undefined || sessionId.length === 0
+          ? undefined
+          : (path: string) => previewFileInSidebar(sidebar, sessionId, path)
         return {
           sessionId: sessionId ?? '',
           controller,

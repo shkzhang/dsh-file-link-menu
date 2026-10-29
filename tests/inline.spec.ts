@@ -82,6 +82,16 @@ describe('wrapping', () => {
     expect(host.querySelector('p')!.textContent).toBe('交付在 /Users/a/材料/附件1_方案.docx 请查收。')
   })
 
+  it('dresses the chip with the official chip classes a page already holds', async () => {
+    const host = mount('<p>见 /w/docs/方案.docx</p><code><button class="JXwHVq_fileLink JXwHVq_fileMention" title="/w/other.md">other.md</button></code>')
+    layer = attachInlinePathChips({
+      stat: async () => ({ path: '/w/docs/方案.docx', isDirectory: false }),
+      open: () => {},
+    })
+    await vi.waitFor(() => { expect(host.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull() })
+    expect(host.querySelector(`[${INLINE_ATTR}]`)!.className).toBe('JXwHVq_fileLink JXwHVq_fileMention')
+  })
+
   it('marks a confirmed directory as one and stamps the resolved absolute path', async () => {
     const host = mount('<p>目录 /Users/a/通用版/materials 里。</p>')
     attachWith({ '/Users/a/通用版/materials': { path: '/Users/a/通用版/materials', isDirectory: true } })
