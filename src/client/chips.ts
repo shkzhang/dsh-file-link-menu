@@ -108,21 +108,24 @@ export const CHIP_SELECTOR = [
 ].join(', ')
 
 /**
- * Whether one element's class attribute holds a class whose local name ends
- * with this suffix.
+ * Whether one element's class attribute holds a class whose local name
+ * contains this token.
  *
- * Chip classes carry a build-hashed prefix (`JXwHVq_fileLink`) and a
- * multi-class element puts the local name anywhere in the list; the local name
- * is the part that survives a rebuild — the same reading `surfaces.ts` applies
- * to the composer rail.
+ * Chip classes carry a build hash on the local name, and the bundling package
+ * decides which side it lands on: the old build prefixed it
+ * (`JXwHVq_fileLink`), the current one suffixes it
+ * (`_fileLink_1ypvv_59`). An anchored match read only one side and stopped
+ * recognizing tool-card path buttons after the app update — the same
+ * containment reading `surfaces.ts` applies to the composer rail and the
+ * markdown chip.
  * @param node - element to test.
- * @param suffix - local-name suffix, leading underscore included.
+ * @param token - local-name token, leading underscore included.
  * @returns true when the class list holds a matching local name.
  */
-function classNamed(node: Element, suffix: string): boolean {
+function classNamed(node: Element, token: string): boolean {
   const value = node.getAttribute('class')
   if (value === null) return false
-  return value.split(/\s+/u).some(name => name.endsWith(suffix))
+  return value.split(/\s+/u).some(name => name.includes(token))
 }
 
 /** Whether a value uses either path separator. */

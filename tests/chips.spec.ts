@@ -127,6 +127,17 @@ describe('recognizeChip', () => {
     })
   })
 
+  it('recognizes a tool card path button whichever side the hash lands on', () => {
+    // The current official build suffixes the hash (`_fileLink_1ypvv_59`);
+    // the anchored read stopped at the prefixed spelling and tool cards kept
+    // printing raw paths after the app update.
+    const node = deepest('<div data-tool="read"><button type="button" class="_fileLink_1ypvv_59">plugins/a/b/profile.ts</button></div>')
+    expect(recognizeChip(node)).toMatchObject({
+      shape: 'tool',
+      path: 'plugins/a/b/profile.ts',
+    })
+  })
+
   it('reads the stamp before the text on an already-shortened tool chip', () => {
     const node = deepest('<div data-tool="read"><button class="X_fileLink" data-flm-full-path="plugins/a/b/profile.ts">profile.ts</button></div>')
     // The visible text is a bare name; acting on it would open the wrong file.
