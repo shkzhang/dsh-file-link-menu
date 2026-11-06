@@ -1,3 +1,5 @@
+本地适配版支持官方 DSH 0.2.0-rc.2；通过插件依赖声明和公开扩展接口加载，无需修改 DSH 或 Desktop。
+
 # dsh-file-link-menu
 
 Right-click menus for files and links in the DSH Web UI, and file-type glyphs with short names on every path chip (中文说明见 [README.zh.md](README.zh.md)).

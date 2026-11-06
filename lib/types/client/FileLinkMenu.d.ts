@@ -1,6 +1,7 @@
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import { type FileLinkMenuController } from './controller.ts';
 import { NS } from './locales.ts';
+import { type MenuTarget } from './surfaces.ts';
 /** Business face injected into the composer's overlay contribution. */
 export interface FileLinkMenuInjected {
     /**
@@ -24,6 +25,17 @@ export interface FileLinkMenuInjected {
      * @param path - absolute path of the file to show.
      */
     readonly previewFile?: (path: string) => void;
+    /**
+     * Open the shell's shared menu at a viewport point. Present on dsh 0.2.2+,
+     * where every reference menu is one registry; absent on older shells, whose
+     * surface then keeps its own portaled menu.
+     * @param target - the raw target the gesture detected.
+     * @param point - viewport coordinates.
+     */
+    readonly openMenu?: (target: MenuTarget, point: {
+        readonly x: number;
+        readonly y: number;
+    }) => void;
 }
 /** Composed props of the header contribution. */
 export type FileLinkMenuProps = PropsRuntime<'conversation.session.header.utilities'> & PropsLocale<typeof NS> & InjectFace<FileLinkMenuInjected>;
@@ -32,5 +44,5 @@ export type FileLinkMenuProps = PropsRuntime<'conversation.session.header.utilit
  * @param props - Session identity, the action controller, and the locale seat.
  * @returns the portaled menu, plus a transient toast for action feedback.
  */
-export declare function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, t }: FileLinkMenuProps): import("react").JSX.Element;
+export declare function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, openMenu, t }: FileLinkMenuProps): import("react").JSX.Element;
 //# sourceMappingURL=FileLinkMenu.d.ts.map

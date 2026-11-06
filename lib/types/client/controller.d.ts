@@ -39,6 +39,22 @@ export declare class FileLinkMenuController {
     /** Select one Session file in the Host file manager. */
     reveal(sessionId: string, path: string): Promise<void>;
     /**
+     * Resolve one token a message body carried to the path it names here.
+     *
+     * The inline chip layer asks this before it wraps a token: only a path the
+     * Host confirms becomes a chip, so prose that merely looks like a path keeps
+     * its plain rendering. Every refusal — missing, outside every admitted root,
+     * unauthenticated — answers null alike, because the caller only cares
+     * whether a chip belongs there.
+     * @param sessionId - Session whose workspace resolves a relative token.
+     * @param path - token exactly as the message wrote it.
+     * @returns the resolved absolute path and what it names, or null.
+     */
+    stat(sessionId: string, path: string): Promise<{
+        path: string;
+        isDirectory: boolean;
+    } | null>;
+    /**
      * Open one Session file with one probed application.
      * @param line - line a position suffix named; VSCode-fork editors land on it.
      */

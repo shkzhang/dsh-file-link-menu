@@ -24,6 +24,8 @@ export declare const ATTACHMENT_ROUTE = "/api/dsh-file-link-menu/attachment";
 export declare const SAVE_AS_ROUTE = "/api/dsh-file-link-menu/save-as";
 /** POST `{ url, directory }`: write a remote URL into a chosen directory. */
 export declare const SAVE_LINK_AS_ROUTE = "/api/dsh-file-link-menu/save-link-as";
+/** POST `{ sessionId, path }`: whether a Session path exists, and as what. */
+export declare const STAT_ROUTE = "/api/dsh-file-link-menu/stat";
 /** JSON bodies are two short strings; anything larger is hostile. */
 export declare const MAX_BODY_BYTES: number;
 /** Ceiling for one `另存为` response. */
@@ -99,5 +101,19 @@ export interface ActionPayload {
     readonly ok: boolean;
     /** Stable failure code; the browser maps it to localized copy. */
     readonly error?: string;
+}
+/**
+ * Accepted answer of the stat route: the path the Host resolved the request
+ * to (a relative token resolves against the Session workspace, a `~`-relative
+ * one against the home directory), and what it names.
+ */
+export interface StatPayload {
+    readonly ok: true;
+    /** Absolute, symlink-resolved path the token named. */
+    readonly path: string;
+    /** True when the path names a directory rather than a file. */
+    readonly isDirectory: boolean;
+    /** Byte length of the file; 0 for a directory. */
+    readonly size: number;
 }
 //# sourceMappingURL=shared.d.ts.map

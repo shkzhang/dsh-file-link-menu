@@ -11,6 +11,7 @@
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import './chips.module.css';
+import './inline.module.css';
 /** Required services for locale registration and the overlay contribution. */
 export declare const inject: string[];
 export type { FileLinkMenuInjected, FileLinkMenuProps } from './FileLinkMenu.tsx';

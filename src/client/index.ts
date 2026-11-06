@@ -18,8 +18,18 @@ import { attachChipEnhancement } from './enhance.ts'
 import { attachInlinePathChips } from './inline.ts'
 import { createIconFactory } from './icons.ts'
 import { FileLinkMenuSurface, type FileLinkMenuInjected } from './FileLinkMenu.tsx'
+import type { MenuTarget } from './surfaces.ts'
+import {
+  ATTACHMENT_TARGET,
+  FILE_TARGET,
+  URL_TARGET,
+  optionalService,
+  type ContextMenuService,
+} from './context-menu.ts'
+import { attachmentFullActions, fileActions, linkActions, menuRequestOf, type FileMenuValue, type MenuDeps, type Translate } from './menu.ts'
 import { en, NS, zh } from './locales.ts'
 import { previewFileInSidebar, type SidebarRightService } from './preview.ts'
+import type { CapsPayload } from '../shared.ts'
 import './chips.module.css'
 import './inline.module.css'
 
@@ -29,31 +39,6 @@ export const inject = ['slots', 'locale']
 /** Host directory chooser exposed by the workspace plugin, when it is mounted. */
 interface DirectoryPickerService {
   pickDirectory(): Promise<string | null>
-}
-
-/**
- * Read one optional client service.
- *
- * `ctx.get` answers for services this plugin does not declare; the context
- * property proxy throws for those names instead. A context without `get`
- * (an older shell, a test double) falls back to a guarded property read, so a
- * missing optional service never turns into a failed client row.
- * @param ctx - client root context.
- * @param key - service name.
- * @returns the service object, or undefined when it is absent.
- */
-function optionalService<T>(ctx: ClientContext, key: string): T | undefined {
-  const reader = (ctx as { get?: (name: string) => unknown }).get
-  if (typeof reader === 'function') {
-    const value = reader.call(ctx, key)
-    return typeof value === 'object' && value !== null ? value as T : undefined
-  }
-  try {
-    const value: unknown = Reflect.get(ctx, key)
-    return typeof value === 'object' && value !== null ? value as T : undefined
-  } catch {
-    return undefined
-  }
 }
 
 export type { FileLinkMenuInjected, FileLinkMenuProps } from './FileLinkMenu.tsx'
@@ -73,6 +58,55 @@ export function apply(ctx: ClientContext): void {
   try {
     const controller = new FileLinkMenuController()
     ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-file-link-menu: dictionaries')
+
+    // dsh 0.2.2 owns one context menu. Contributing rows here is what makes a
+    // right-click and the shell's own file rows agree; duplicating a shipped
+    // row would show every user two identical entries. When the service is
+    // absent (an older shell) the surface keeps its own portaled menu below,
+    // which is the only reason that fallback still exists.
+    const menus = optionalService<ContextMenuService>(ctx, 'contextMenus')
+    if (menus !== undefined) {
+      const t = (ctx.locale as unknown as { bind(ns: string): Translate }).bind(NS)
+      /** Seats a resolve runs through; services are read at resolve time. */
+      const depsFor = (value: FileMenuValue): MenuDeps => {
+        const picker = optionalService<DirectoryPickerService>(ctx, 'uiWorkspace')
+        const sidebar = optionalService<SidebarRightService>(ctx, 'sidebarRight')
+        return {
+          controller,
+          t,
+          notify: (text: string, success?: boolean) => { menus.notify(text, success) },
+          ...(picker === undefined ? {} : { pickDirectory: () => picker.pickDirectory() }),
+          ...(sidebar === undefined || value.sessionId === '' ? {} : {
+            previewFile: (path: string) => { previewFileInSidebar(sidebar, value.sessionId, path) },
+          }),
+        }
+      }
+      const capsNow = async (): Promise<CapsPayload | null> => {
+        try {
+          return controller.known ?? await controller.loadCaps()
+        } catch {
+          return null
+        }
+      }
+      ctx.effect(() => menus.register<FileMenuValue>({
+        id: 'dsh-file-link-menu/file',
+        target: FILE_TARGET,
+        order: 300,
+        resolve: async value => fileActions(depsFor(value), value, await capsNow()),
+      }), 'dsh-file-link-menu: shared file rows')
+      ctx.effect(() => menus.register<{ readonly sessionId: string; readonly url: string }>({
+        id: 'dsh-file-link-menu/url',
+        target: URL_TARGET,
+        order: 300,
+        resolve: async value => linkActions(depsFor({ sessionId: value.sessionId }), value, await capsNow()),
+      }), 'dsh-file-link-menu: shared url rows')
+      ctx.effect(() => menus.register<FileMenuValue>({
+        id: 'dsh-file-link-menu/attachment',
+        target: ATTACHMENT_TARGET,
+        order: 300,
+        resolve: async value => attachmentFullActions(depsFor(value), value, await capsNow()),
+      }), 'dsh-file-link-menu: shared attachment rows')
+    }
     // The display layer, on the plugin's own lifecycle axis: it stops watching
     // when the plugin unloads, and every chip it re-dressed keeps the rendering
     // the shell gives back on the next commit.
@@ -142,6 +176,11 @@ export function apply(ctx: ClientContext): void {
         return {
           sessionId: sessionId ?? '',
           controller,
+          ...(menus === undefined ? {} : {
+            openMenu: (target: MenuTarget, point: { x: number; y: number }) => {
+              menus.open(menuRequestOf(target, sessionId ?? ''), point)
+            },
+          }),
           ...(picker === undefined ? {} : { pickDirectory: () => picker.pickDirectory() }),
           ...(sidebar === undefined ? {} : {
             previewFile: (path: string) => {

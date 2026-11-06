@@ -1,3 +1,5 @@
+本地适配版支持官方 DSH 0.2.0-rc.2；通过插件依赖声明和公开扩展接口加载，无需修改 DSH 或 Desktop。
+
 # dsh-file-link-menu
 
 为 DSH Web 界面提供文件与链接的右键菜单，并把路径 chip 显示成「文件类型图标 + 文件名」（English: [README.md](README.md)）。

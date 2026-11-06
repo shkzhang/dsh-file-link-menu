@@ -39,6 +39,14 @@ export interface FileLinkMenuInjected {
    * @param path - absolute path of the file to show.
    */
   readonly previewFile?: (path: string) => void
+  /**
+   * Open the shell's shared menu at a viewport point. Present on dsh 0.2.2+,
+   * where every reference menu is one registry; absent on older shells, whose
+   * surface then keeps its own portaled menu.
+   * @param target - the raw target the gesture detected.
+   * @param point - viewport coordinates.
+   */
+  readonly openMenu?: (target: MenuTarget, point: { readonly x: number; readonly y: number }) => void
 }
 
 /** Composed props of the header contribution. */
@@ -178,7 +186,7 @@ type FileActionTarget = Extract<MenuTarget, { kind: 'file' } | { kind: 'attachme
  * @param props - Session identity, the action controller, and the locale seat.
  * @returns the portaled menu, plus a transient toast for action feedback.
  */
-export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, t }: FileLinkMenuProps) {
+export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, openMenu, t }: FileLinkMenuProps) {
   const [state, setState] = useState<MenuState | null>(null)
   const [caps, setCaps] = useState<CapsPayload | null>(controller.known)
   const [toast, setToast] = useState<string | null>(null)
@@ -197,11 +205,15 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
       if (target === undefined) return
       event.preventDefault()
       event.stopPropagation()
+      if (openMenu !== undefined) {
+        openMenu(target, { x: event.clientX, y: event.clientY })
+        return
+      }
       setState({ target, rect: new DOMRect(event.clientX, event.clientY, 0, 0) })
     }
     document.addEventListener('contextmenu', onContextMenu, true)
     return () => { document.removeEventListener('contextmenu', onContextMenu, true) }
-  }, [])
+  }, [openMenu])
 
   const items = useMemo(
     () => state === null ? [] : menuItems(state.target, caps, t, previewFile !== undefined),
