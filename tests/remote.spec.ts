@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { buildRoutes, type RouteDefinition } from '../src/routes.ts'
 import { looksLikeFile, readMirror, toRemotePath } from '../src/remote.ts'
 import type { RemoteIdeBridge } from '../src/remote.ts'
-import { DOWNLOAD_ROUTE, OPEN_WITH_ROUTE, SAVE_AS_ROUTE } from '../src/shared.ts'
+import { CAPS_ROUTE, DOWNLOAD_ROUTE, OPEN_WITH_ROUTE, SAVE_AS_ROUTE } from '../src/shared.ts'
 
 class FakeResponse extends Writable {
   statusCode = 200
@@ -153,9 +153,19 @@ describe('mirror-session routes', () => {
   })
 
   it('keeps the local branch for a plain session', async () => {
-    const open = routes(async () => localDir).find(r => r.path === OPEN_WITH_ROUTE)!
+    const list = routes(async () => localDir)
+    const capsRoute = list.find(r => r.path === CAPS_ROUTE)!
+    const caps = JSON.parse((await call(capsRoute, 'GET', CAPS_ROUTE)).body()) as { apps?: string[] }
+    const open = list.find(r => r.path === OPEN_WITH_ROUTE)!
     const response = await call(open, 'POST', OPEN_WITH_ROUTE, { sessionId: 's1', path: join(localDir, 'README.md'), app: 'vscode' })
-    expect(response.statusCode).toBe(200)
     expect(openedFolders).toEqual([])
+    if (caps.apps?.includes('vscode')) {
+      expect(response.statusCode).toBe(200)
+    } else {
+      // Hosts without VS Code (e.g. headless Linux CI) reject via the local
+      // opener check rather than routing to the remote IDE bridge.
+      expect(response.statusCode).toBe(400)
+      expect((JSON.parse(response.body()) as { error?: string }).error).toBe('unknown-app')
+    }
   })
 })
