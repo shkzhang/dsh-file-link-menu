@@ -2,6 +2,7 @@
 export declare const NS = "dsh.fileLinkMenu";
 /** Simplified Chinese dictionary and key-set source of truth. */
 export declare const zh: {
+    readonly 'chip.skill': "{name} 技能";
     readonly 'file.preview': "在侧边栏打开";
     readonly 'file.open': "打开文件";
     readonly 'file.openWith': "打开方式";
@@ -52,11 +53,25 @@ export declare const zh: {
     readonly 'app.warp': "Warp";
     readonly 'app.kitty': "kitty";
     readonly 'app.terminal': "终端";
+    readonly 'settings.nav': "文件链接菜单";
+    readonly 'settings.iconStyle.title': "图标风格";
+    readonly 'settings.iconStyle.desc': "路径标签上文件图标的画法。";
+    readonly 'settings.iconStyle.dsh': "DSH 彩色";
+    readonly 'settings.iconStyle.mono': "单色线条";
+    readonly 'settings.iconStyle.none': "无图标";
+    readonly 'settings.shortNames.title': "只显示文件名";
+    readonly 'settings.shortNames.desc': "开启后路径标签只显示文件名，完整路径保留在悬停提示里；关闭则显示完整路径。";
+    readonly 'settings.toolBodies.title': "工具参数与输出";
+    readonly 'settings.toolBodies.desc': "默认只处理工具调用的描述行；开启后，命令行、终端输出和文件正文里的路径也替换为标签。";
+    readonly 'settings.preview.title': "预览";
+    readonly 'settings.failed': "设置没有保存，请重试。";
+    readonly 'settings.readOnly': "当前部署不接受修改这些设置。";
 };
 /** Dictionary key union. */
 export type FileLinkMenuKey = keyof typeof zh;
 /** English dictionary, checked against the Chinese key set. */
 export declare const en: {
+    'chip.skill': string;
     'file.preview': string;
     'file.open': string;
     'file.openWith': string;
@@ -107,6 +122,19 @@ export declare const en: {
     'app.warp': string;
     'app.kitty': string;
     'app.terminal': string;
+    'settings.nav': string;
+    'settings.iconStyle.title': string;
+    'settings.iconStyle.desc': string;
+    'settings.iconStyle.dsh': string;
+    'settings.iconStyle.mono': string;
+    'settings.iconStyle.none': string;
+    'settings.shortNames.title': string;
+    'settings.shortNames.desc': string;
+    'settings.toolBodies.title': string;
+    'settings.toolBodies.desc': string;
+    'settings.preview.title': string;
+    'settings.failed': string;
+    'settings.readOnly': string;
 };
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface LocaleNamespaceMap {

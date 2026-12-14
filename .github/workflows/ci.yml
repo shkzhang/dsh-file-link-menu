@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-workspace
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Build host & client bundles
+        run: pnpm run build
+
+      - name: Verify built bundles
+        run: |
+          node --check lib/index.js
+          node --check lib/client.js
+
+      - name: Run unit test suite
+        run: pnpm run test
+
+      - name: Preview npm package contents
+        run: npm pack --dry-run

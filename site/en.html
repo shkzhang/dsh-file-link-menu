@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080a10">
+  <meta name="description" content="Right-click menus for files, links, and attachments in DeepSeek Harness, plus file-type glyphs, short names, skill badges, and a live Settings page.">
+  <meta property="og:title" content="DSH File Link Menu — Right-click, right there.">
+  <meta property="og:description" content="Jump to VS Code lines, open with probed editors, save links safely, and turn long path chips into crisp file-type icons + short filenames in DeepSeek Harness.">
+  <meta property="og:image" content="./media/menu-file.png">
+  <title>DSH File Link Menu — Right-click, right there.</title>
+  <link rel="icon" href="./logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./showcase.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="./en.html">
+        <img src="./logo.svg" width="30" height="30" alt="">
+        <span>DSH File Link Menu</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#demo">Showcase</a>
+        <a href="#spotlight">Details</a>
+        <a href="#setup">Quick Start</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="topbar-star" href="https://github.com/shkzhang/dsh-file-link-menu" target="_blank" rel="noopener" aria-label="Star on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.3l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.4z"/></svg>
+          <span>Star</span>
+        </a>
+        <a class="lang-btn" href="./index.html" lang="zh-CN">简体中文</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero shell">
+      <div class="pill"><span class="pill-dot" aria-hidden="true"></span>DeepSeek Harness Plugin · Context Menus &amp; Path Chips</div>
+      <h1>Right-click,<br><span class="grad">right there.</span></h1>
+      <p class="hero-lead">Integrates natively with DeepSeek Harness 0.2.2's shared context menu — jump straight to VS Code lines, pick from probed editors, save remote links safely, preview pasted attachments, and turn noisy paths into crisp file-type chips.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#setup">Quick Start</a>
+        <a class="btn btn-ghost" href="#demo">Explore UI</a>
+      </div>
+
+      <!-- Interactive Stage Showcase Tabs -->
+      <div class="stage-wrap" id="demo">
+        <div class="stage-tabs" role="tablist" aria-label="Live UI Showcase">
+          <button type="button" class="stage-tab" role="tab" aria-selected="true" aria-controls="panel-file-menu" data-caption="File context menu anchored right at the pointer: Open file, Open in VS Code (with line jump), Open with probed editors, Save as, Copy path, and Reveal in Finder.">File Menu</button>
+          <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="panel-link-menu" data-caption="Link context menu: Open in sidebar or new tab, open in default browser, copy URL, or save link contents safely into any chosen directory.">Link Menu</button>
+          <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="panel-tool-rows" data-caption="Tool description rows: read, edit, and write paths become compact file-type icon + short filename chips with full paths preserved on hover.">Tool Rows</button>
+          <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="panel-produced" data-caption="Produced files list: reuses DSH's shared FileTypeIcon artwork so every file type looks native and stays up to date automatically.">Produced Files</button>
+        </div>
+
+        <div class="window-frame">
+          <div class="window-bar">
+            <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>DeepSeek Harness Desktop · DSH File Link Menu</span>
+            <span>contextMenus</span>
+          </div>
+          <div class="window-body">
+            <div class="stage-panel" id="panel-file-menu" role="tabpanel">
+              <img src="./media/menu-file.png" alt="File context menu screenshot" data-zoomable>
+            </div>
+            <div class="stage-panel" id="panel-link-menu" role="tabpanel" hidden>
+              <img src="./media/menu-link.png" alt="Link context menu screenshot" data-zoomable loading="lazy">
+            </div>
+            <div class="stage-panel" id="panel-tool-rows" role="tabpanel" hidden>
+              <img src="./media/tool-rows.png" alt="Tool rows path chips screenshot" data-zoomable loading="lazy">
+            </div>
+            <div class="stage-panel" id="panel-produced" role="tabpanel" hidden>
+              <img src="./media/produced-files.png" alt="Produced files chips screenshot" data-zoomable loading="lazy">
+            </div>
+          </div>
+        </div>
+        <p class="stage-caption" id="stage-caption">File context menu anchored right at the pointer: Open file, Open in VS Code (with line jump), Open with probed editors, Save as, Copy path, and Reveal in Finder.</p>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="shell">
+        <div class="section-head center">
+          <p class="eyebrow">Four Core Pillars</p>
+          <h2>Lightweight, zero host patches, sharp in every detail.</h2>
+          <p class="section-sub">Wired cleanly through standard Cordis services and UI slots — if a future shell renames an anchor, only that surface degrades cleanly back to the native menu.</p>
+        </div>
+        <div class="pillar-grid">
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">01</span>
+              <h3>Shared Context Menu &amp; Exact Anchor</h3>
+            </div>
+            <p>Subscribes reactively to DSH 0.2.2's <code>contextMenus</code> service so rows merge cleanly with official actions; fallback mode portals to <code>document.body</code> with <code>anchorPoint</code> so popups always align to your cursor.</p>
+            <div class="pillar-tags"><span>VS Code Line Jump</span><span>Open With Submenu</span><span>Keyboard Trigger</span></div>
+          </article>
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">02</span>
+              <h3>File-Type Glyphs &amp; Skill Badges</h3>
+            </div>
+            <p>Transforms path chips in tool rows, produced files, inline answers, and <code>@</code> references into crisp icon + filename badges using DSH's <code>FileTypeIcon</code>, with dedicated badges for <code>SKILL.md</code>.</p>
+            <div class="pillar-tags"><span>Native Artwork</span><span>SKILL.md Badges</span><span>Full Path on Hover</span></div>
+          </article>
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">03</span>
+              <h3>Live Settings Page</h3>
+            </div>
+            <p>Open <strong>Settings → File link menu</strong> to switch between DSH color, monochrome outline, or no icons, toggle short names, and opt into tool-body scanning with live sample chips.</p>
+            <div class="pillar-tags"><span>3 Icon Styles</span><span>Profile-Scoped</span><span>Live Preview</span></div>
+          </article>
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">04</span>
+              <h3>Dual-Root Security &amp; Attachments</h3>
+            </div>
+            <p>Validates resolved symlinks against the session workspace and attachment store, launches apps via argv arrays without a shell, previews <code>dsh-auto-paste</code> attachments, and blocks private-network SSRF.</p>
+            <div class="pillar-tags"><span>Symlink Safe</span><span>No Shell Spawn</span><span>SSRF Guard</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="spotlight">
+      <div class="shell">
+        <div class="section-head">
+          <p class="eyebrow">Closer Look</p>
+          <h2>Built for real everyday DeepSeek Harness workflows.</h2>
+        </div>
+
+        <div class="spotlights">
+          <div class="spotlight">
+            <div class="spot-copy">
+              <p class="eyebrow">01 / Smart File &amp; Attachment Menu</p>
+              <h3>Jump into your favorite editor at the exact line.</h3>
+              <p>Probes installed desktop editors and terminals (VS Code, Cursor, Zed, Windsurf, Xcode, Ghostty, iTerm, and more) and adapts rows to actual Host capabilities.</p>
+              <ul class="spot-points">
+                <li>Understands <code>path:123</code>, <code>path:123:45</code>, and <code>#L123</code> line suffixes</li>
+                <li>Left-click attachment cards and <code>@paster-…</code> chips for instant sidebar preview</li>
+                <li>Hides desktop-only launch actions automatically on headless Hosts</li>
+              </ul>
+            </div>
+            <div class="spot-media">
+              <img src="./media/menu-file.png" alt="File context menu spotlight" data-zoomable loading="lazy">
+            </div>
+          </div>
+
+          <div class="spotlight reverse">
+            <div class="spot-copy">
+              <p class="eyebrow">02 / External Links &amp; Safe Save As</p>
+              <h3>Open, copy, or save remote links directly into your workspace.</h3>
+              <p>Works on rendered hyperlinks as well as selected bare URLs — open in sidebar or external browser, copy cleanly, or save remote contents directly to a chosen folder.</p>
+              <ul class="spot-points">
+                <li>Validates every redirect hop and blocks loopback/private-network targets on Host fetches</li>
+                <li>Enforces strict timeout and byte limits on remote downloads</li>
+                <li>External browser open hands off directly so localhost &amp; intranet URLs still work</li>
+              </ul>
+            </div>
+            <div class="spot-media">
+              <img src="./media/menu-link.png" alt="Link context menu spotlight" data-zoomable loading="lazy">
+            </div>
+          </div>
+
+          <div class="spot-duo">
+            <article class="spot-duo-card">
+              <img src="./media/tool-rows.png" alt="Compact tool row path chips" data-zoomable loading="lazy">
+              <h3>Compact Tool Rows</h3>
+              <p>Keeps streaming tool descriptions clean and scannable across both official rows and <code>dsh-style-plus</code>.</p>
+            </article>
+            <article class="spot-duo-card">
+              <img src="./media/produced-files.png" alt="Native FileTypeIcon on produced files" data-zoomable loading="lazy">
+              <h3>Native Visual Consistency</h3>
+              <p>Borrows DSH's own <code>FileTypeIcon</code> with per-instance SVG gradient ids so icons never clash or lose fills.</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="setup">
+      <div class="shell">
+        <div class="section-head center">
+          <p class="eyebrow">Quick Start</p>
+          <h2>One command, zero build step.</h2>
+          <p class="section-sub">Prebuilt Host and Client bundles ship inside npm and GitHub Releases — install and start right-clicking.</p>
+        </div>
+
+        <div class="setup-steps">
+          <div class="step-card">
+            <span class="step-num">01</span>
+            <h3>Install Plugin</h3>
+            <p>Run the DSH CLI command or open <strong>Desktop → Plugins → Add Plugin</strong> and enter <code>dsh-file-link-menu</code>.</p>
+            <div class="cmd-box">dsh plugin add dsh-file-link-menu</div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">02</span>
+            <h3>Restart or Reload</h3>
+            <p>Restart DeepSeek Harness Desktop (or refresh <code>dsh web</code>) to activate the context menu and chip layers.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">03</span>
+            <h3>Tune Preferences</h3>
+            <p>Open <strong>Settings → File link menu</strong> to choose your preferred icon style, short names, and tool-body behavior.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="star-cta-section" aria-labelledby="star-cta-title">
+      <div class="shell">
+        <div class="star-stage-card">
+          <div class="star-copy">
+            <div class="star-copy-head">
+              <img src="./logo.svg" width="20" height="20" alt="">
+              <span>GitHub Open Source · MIT</span>
+            </div>
+            <h2 id="star-cta-title">Enjoying DSH File Link Menu? Leave a Star on GitHub!</h2>
+            <p>If sharper path chips and effortless right-click file actions make your DeepSeek Harness workflow smoother, a GitHub Star helps others discover the project.</p>
+          </div>
+
+          <div class="star-anim-scene" id="star-anim-scene" data-phase="idle">
+            <div class="star-repo-bar">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              <span>shkzhang / dsh-file-link-menu</span>
+            </div>
+
+            <div class="star-btn-wrap">
+              <span class="star-ring" aria-hidden="true"></span>
+              <span class="star-sparks" aria-hidden="true">
+                <i style="--ang:0deg"></i>
+                <i style="--ang:45deg"></i>
+                <i style="--ang:90deg"></i>
+                <i style="--ang:135deg"></i>
+                <i style="--ang:180deg"></i>
+                <i style="--ang:225deg"></i>
+                <i style="--ang:270deg"></i>
+                <i style="--ang:315deg"></i>
+              </span>
+              <span class="star-plus-one" aria-hidden="true">+1 ⭐</span>
+
+              <a class="star-btn-live" href="https://github.com/shkzhang/dsh-file-link-menu" target="_blank" rel="noopener">
+                <svg class="star-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="star-icon-outline" d="M12 2.6l2.88 5.84 6.45.94-4.66 4.54 1.1 6.42L12 17.3l-5.77 3.04 1.1-6.42-4.66-4.54 6.45-.94L12 2.6z"/>
+                  <path class="star-icon-solid" d="M12 2.2l3.02 6.12 6.75.98-4.88 4.76 1.15 6.72L12 17.6l-6.04 3.18 1.15-6.72-4.88-4.76 6.75-.98L12 2.2z"/>
+                </svg>
+                <span class="star-label-unstarred">Star</span>
+                <span class="star-label-starred">Starred</span>
+                <span class="star-count-pill">★</span>
+              </a>
+
+              <svg class="star-cursor" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                <path d="M6 3.5L22.5 13.2L15.1 15.1L18.4 22.8L14.9 24.3L11.6 16.6L6 21.2V3.5Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <p class="star-hint">Click above to visit the GitHub repository ↗</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <div class="footer-brand">
+        <img src="./logo.svg" width="22" height="22" alt="">
+        <span>DSH File Link Menu</span>
+        <span style="color:var(--subtle);font-weight:400;">· MIT License</span>
+      </div>
+      <div class="footer-links">
+        <a href="./index.html" lang="zh-CN">简体中文</a>
+        <!-- repository-links -->
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Image preview">
+    <img src="" alt="">
+  </div>
+</body>
+</html>

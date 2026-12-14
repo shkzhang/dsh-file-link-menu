@@ -22,14 +22,29 @@
  *   skipped, and a token the Host refused is remembered and never asked for
  *   again. React rebuilding a message restores the raw text, and the observer
  *   simply runs again.
+ * - A tool call's body is not prose. The command a terminal card echoes and
+ *   the lines it printed are parameters and output, so they stay as the shell
+ *   renders them unless the `toolBodies` setting asks for chips there too.
+ * - The Session is read per text node, off the conversation root it sits in:
+ *   the shell mounts more than one conversation at a time, and a relative token
+ *   resolves against the workspace of the one the reader is looking at.
  */
-import { FULL_PATH_ATTR } from './surfaces.ts'
+import type { ChipPreferences } from './preferences.ts'
+import { FULL_PATH_ATTR, chipTextOf, inToolBody, sessionOf } from './surfaces.ts'
 
 /** Attribute marking a chip this layer wrapped. */
 export const INLINE_ATTR = 'data-flm-inline'
 
 /** What one confirmed path names, for the click behavior and the sheet. */
 export const INLINE_KIND_ATTR = 'data-flm-kind'
+
+/**
+ * Attribute carrying the token as the message wrote it.
+ *
+ * A chip the settings stop admitting is unwrapped back into that token, so the
+ * sentence reads as the shell rendered it.
+ */
+export const INLINE_TOKEN_ATTR = 'data-flm-token'
 
 /** `NodeFilter.SHOW_TEXT`, inlined: `createTreeWalker` filters by this bit, which is not `TEXT_NODE`. */
 const SHOW_TEXT = 4
@@ -54,13 +69,18 @@ const EXCLUDED = [
   'textarea',
   'select',
   `[${INLINE_ATTR}]`,
+  // The Settings page's sample chips are this plugin's own rendering of a
+  // path, shown for what the settings do; the prose layer must not chip them.
+  '[data-flm-settings-page]',
 ].join(', ')
 
 /**
- * Characters prose dresses a path with, on either side.
+ * Characters prose closes a path with.
  *
  * CJK punctuation included: a Chinese sentence lists paths the way an English
  * one uses commas and brackets, and the dressing is not part of the path.
+ * Only the end of a match is trimmed: see `undressed` for why the front is
+ * left alone.
  */
 const DRESSING = ".,;:!?)]}>\"'`，、。．；：！？）】》」』”’"
 
@@ -91,6 +111,15 @@ const BEFORE_OK = /[\s`'"(\[{<“‘（《【「『]/u
 const RELATIVE_EXTENSION = /\.[A-Za-z0-9]{1,8}$/u
 
 /**
+ * How many tokens are asked about at once.
+ *
+ * A browser keeps six connections to one host, and the Host is one thread
+ * behind them. Four leaves the page's other requests a way through while a tool
+ * body full of paths is being asked about; the rest of a burst waits for a slot.
+ */
+const ASKING_LIMIT = 4
+
+/**
  * Whether a relative candidate is specific enough to ask about.
  *
  * A bare two-word phrase (`requirements analysis`) reads like a path only to
@@ -105,16 +134,24 @@ function relativeAdmissible(token: string): boolean {
 }
 
 /**
- * Trim the prose dressing off one match, from both ends.
+ * Trim the prose dressing off the end of one match.
+ *
+ * The front is left alone on purpose. Of the dressing characters only the
+ * period can open a match, every other one being excluded from a candidate —
+ * and a period there is part of the path far more often than punctuation: it
+ * is the dot of `./docs/a.md` and `../src/b.ts`, or the dot of a hidden
+ * directory such as `.github/workflows/ci.yml`. Taking it for punctuation
+ * turned each of those into a different token — `./x/y` even into a rooted
+ * one, which the Host then resolved against the filesystem's root. Prose puts
+ * a space or a closing quote before a path, and a CJK sentence ends with `。`,
+ * which never opens a candidate.
  * @param token - the raw matched text.
- * @returns the token without leading or trailing dressing.
+ * @returns the token without its trailing dressing.
  */
 function undressed(token: string): string {
-  let start = 0
   let end = token.length
-  while (start < end && DRESSING.includes(token[start]!) === true) start += 1
-  while (end > start && DRESSING.includes(token[end - 1]!) === true) end -= 1
-  return token.slice(start, end)
+  while (end > 0 && DRESSING.includes(token[end - 1]!) === true) end -= 1
+  return token.slice(0, end)
 }
 
 /**
@@ -197,21 +234,48 @@ function officialChipClass(): string | undefined {
   return undefined
 }
 
+/** What one confirmed path names, as the Host resolved it. */
+export interface ResolvedPath {
+  readonly path: string
+  readonly isDirectory: boolean
+}
+
 /** What one chip layer attachment needs from its host. */
 export interface InlineChipOptions {
   /**
    * Resolve one token to the path it names. A refusal answers null and is
    * final: the token is remembered and never asked about again.
+   * @param token - the candidate as the message wrote it.
+   * @param sessionId - the Session whose workspace a relative token resolves
+   *   against, or undefined when the node sits in no conversation.
    */
-  readonly stat: (token: string) => Promise<{ readonly path: string; readonly isDirectory: boolean } | null>
-  /** Act on one chip click: open a file, reveal a directory. */
-  readonly open: (path: string, isDirectory: boolean) => void
+  readonly stat: (token: string, sessionId: string | undefined) => Promise<ResolvedPath | null>
+  /**
+   * Act on one chip click: open a file, reveal a directory.
+   * @param path - the absolute path the Host resolved.
+   * @param isDirectory - whether it names a directory.
+   * @param sessionId - the Session the chip sits in, as `stat` received it.
+   */
+  readonly open: (path: string, isDirectory: boolean, sessionId: string | undefined) => void
+  /**
+   * Name a Session for text that sits in no conversation root: chrome outside
+   * every conversation, or a shell that mounts no such root. Absent, such text
+   * belongs to no Session, and `stat` is asked with undefined.
+   * @param node - a text node a pass is looking at.
+   * @returns the Session id, or undefined when the composition names none.
+   */
+  readonly session?: (node: Node) => string | undefined
 }
 
 /** Handle returned by {@link attachInlinePathChips}. */
 export interface InlineChipLayer {
   /** Process everything currently on the page, once. */
   scan(): void
+  /**
+   * Apply a change of settings: chips the settings stop admitting are unwapped.
+   * @param next - the rendering the settings ask for now.
+   */
+  configure(next: ChipPreferences): void
   /** Stop watching; chips already wrapped keep their rendering. */
   dispose(): void
 }
@@ -220,25 +284,50 @@ export interface InlineChipLayer {
  * Watch the document and chip every confirmed path in message prose.
  *
  * The stat round trip is asynchronous, so a pass collects the candidates
- * first, asks about the ones it does not know, and wraps each answer against a
- * re-read of its text node — a node React rewrote in the meantime keeps its
- * plain rendering, and the next mutation brings it back through here.
- * @param options - stat resolver and click action.
- * @returns the scan/dispose handle.
+ * first, asks about the ones it does not know — at most {@link ASKING_LIMIT} at
+ * once, so a tool body full of paths does not hold the Host's only thread and
+ * the browser's connections to it — and wraps each answer against a re-read of
+ * its text node: a node React rewrote in the meantime keeps its plain
+ * rendering, and the next mutation brings it back through here.
+ * @param options - stat resolver, click action, and the Session lookup.
+ * @returns the scan/configure/dispose handle.
  */
 export function attachInlinePathChips(options: InlineChipOptions): InlineChipLayer {
-  const known = new Map<string, { readonly path: string; readonly isDirectory: boolean } | null>()
-  const asking = new Map<string, Promise<{ readonly path: string; readonly isDirectory: boolean } | null>>()
+  const known = new Map<string, ResolvedPath | null>()
+  const asking = new Map<string, Promise<ResolvedPath | null>>()
   const pending = new Set<Node>()
+  /** Tasks waiting for one of the asking slots, oldest first. */
+  const waiting: (() => void)[] = []
+  let askingNow = 0
   let frame: number | null = null
   let disposed = false
+  let toolBodies = false
 
-  const ask = (token: string): Promise<{ readonly path: string; readonly isDirectory: boolean } | null> => {
+  /**
+   * Run one task in an asking slot, now or when an earlier task frees one.
+   * @param task - the Host request to make.
+   * @returns the task's own answer.
+   */
+  const inSlot = <T>(task: () => Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+    const run = (): void => {
+      askingNow += 1
+      task().then(resolve, reject).finally(() => {
+        askingNow -= 1
+        waiting.shift()?.()
+      })
+    }
+    if (askingNow < ASKING_LIMIT) run()
+    else waiting.push(run)
+  })
+
+  const ask = (token: string, sessionId: string | undefined): Promise<ResolvedPath | null> => {
     const cached = known.get(token)
     if (cached !== undefined) return Promise.resolve(cached)
     let answer = asking.get(token)
     if (answer === undefined) {
-      answer = options.stat(token)
+      // A token still waiting when the layer stops is answered without a
+      // request: nobody is left to dress the chip it would have made.
+      answer = inSlot(() => (disposed ? Promise.resolve(null) : options.stat(token, sessionId)))
         .then(value => {
           known.set(token, value)
           asking.delete(token)
@@ -255,12 +344,22 @@ export function attachInlinePathChips(options: InlineChipOptions): InlineChipLay
   }
 
   /** Wrap one confirmed candidate inside its text node. */
-  const wrap = (node: Text, start: number, end: number, token: string, resolved: { readonly path: string; readonly isDirectory: boolean }): void => {
+  const wrap = (
+    node: Text,
+    start: number,
+    end: number,
+    token: string,
+    resolved: ResolvedPath,
+    sessionId: string | undefined,
+  ): void => {
     const value = node.nodeValue ?? ''
     if (value.slice(start, end) !== token) return
     // A node React already replaced keeps the plain rendering this pass; the
     // next mutation record walks it through here again.
     if (!node.isConnected) return
+    // The settings may have moved on while the Host was asked; a node they no
+    // longer admit is left as it is.
+    if (!toolBodies && inToolBody(node.parentElement)) return
     const tail = node.splitText(end)
     const middle = node.splitText(start)
     const chip = node.ownerDocument!.createElement('button')
@@ -268,21 +367,42 @@ export function attachInlinePathChips(options: InlineChipOptions): InlineChipLay
     const dressed = officialChipClass()
     if (dressed !== undefined) chip.className = dressed
     chip.setAttribute(INLINE_ATTR, '')
+    chip.setAttribute(INLINE_TOKEN_ATTR, token)
     chip.setAttribute(INLINE_KIND_ATTR, resolved.isDirectory ? 'dir' : 'file')
     chip.setAttribute(FULL_PATH_ATTR, resolved.path)
     chip.title = resolved.path
     chip.setAttribute('aria-label', resolved.path)
-    chip.addEventListener('click', () => options.open(resolved.path, resolved.isDirectory))
+    chip.addEventListener('click', () => { options.open(resolved.path, resolved.isDirectory, sessionId) })
     middle.replaceWith(chip)
     chip.append(middle)
     void tail
   }
 
+  /**
+   * Give back every chip that sits where the settings no longer admit one.
+   *
+   * The chip becomes the token the message wrote, which is the text the layer
+   * took its place of; the display layer's glyph and stamps go with the chip.
+   */
+  const unwrapExcluded = (): void => {
+    if (typeof document === 'undefined') return
+    for (const chip of document.querySelectorAll<HTMLElement>(`[${INLINE_ATTR}]`)) {
+      if (!inToolBody(chip)) continue
+      // A chip this layer wrapped always carries its token; the text is the
+      // fallback for one an earlier version left without it.
+      chip.replaceWith(chip.ownerDocument.createTextNode(chip.getAttribute(INLINE_TOKEN_ATTR) ?? chipTextOf(chip)))
+    }
+  }
+
+  /** Whether a pass may chip the text under one element. */
+  const admissible = (element: Element): boolean =>
+    element.closest(EXCLUDED) === null && (toolBodies || !inToolBody(element))
+
   /** Collect and chip every candidate one region holds. */
   const process = (root: Node): void => {
     const start = isElement(root) ? root : root.parentElement
     if (start === null || start === undefined) return
-    if (typeof start.closest === 'function' && start.closest(EXCLUDED) !== null) return
+    if (!admissible(start)) return
     const walker = start.ownerDocument!.createTreeWalker(start, SHOW_TEXT)
     const nodes: Text[] = []
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -290,14 +410,17 @@ export function attachInlinePathChips(options: InlineChipOptions): InlineChipLay
       if (!value.includes('/')) continue
       const parent = node.parentElement
       if (parent === null) continue
-      if (parent.closest(EXCLUDED) !== null) continue
+      if (!admissible(parent)) continue
       nodes.push(node as Text)
     }
     for (const node of nodes) {
+      // The node's own conversation first; the composition's answer stands in
+      // only for text that sits in none.
+      const sessionId = sessionOf(node) ?? options.session?.(node)
       for (const candidate of extractPathCandidates(node.nodeValue ?? '')) {
-        void ask(candidate.token).then(answer => {
+        void ask(candidate.token, sessionId).then(answer => {
           if (disposed || answer === null) return
-          wrap(node, candidate.start, candidate.end, candidate.token, answer)
+          wrap(node, candidate.start, candidate.end, candidate.token, answer, sessionId)
         })
       }
     }
@@ -331,6 +454,15 @@ export function attachInlinePathChips(options: InlineChipOptions): InlineChipLay
   scan()
   return {
     scan,
+    configure: (next: ChipPreferences): void => {
+      const wasAdmitted = toolBodies
+      toolBodies = next.toolBodies
+      // Chips already wrapped where the settings no longer admit one are
+      // unwrapped; newly admitted bodies are chipped by the same full pass the
+      // layer runs when it attaches.
+      if (wasAdmitted && !toolBodies) unwrapExcluded()
+      else if (!wasAdmitted && toolBodies) scan()
+    },
     dispose: () => {
       disposed = true
       observer?.disconnect()

@@ -9,10 +9,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  CHIP_SELECTOR, ENHANCED_ATTR, ICON_ATTR, ICON_PATH_ATTR, displayNameOf, recognizeChip, scopeIconIds,
+  CHIP_SELECTOR, ENHANCED_ATTR, ICON_ATTR, ICON_PATH_ATTR, ICON_STYLE_ATTR, SHOWN_NAME_ATTR, displayNameOf, recognizeChip,
+  scopeIconIds, type GlyphBuilder,
 } from '../src/client/chips.ts'
-import { FULL_PATH_ATTR, chipTextOf, detectTarget } from '../src/client/surfaces.ts'
 import { attachChipEnhancement, type ChipEnhancement } from '../src/client/enhance.ts'
+import { en, zh } from '../src/client/locales.ts'
+import { DEFAULT_PREFERENCES, type ChipPreferences } from '../src/client/preferences.ts'
+import { FULL_PATH_ATTR, chipTextOf, detectTarget } from '../src/client/surfaces.ts'
 
 /** Build one element tree from HTML and return the deepest element. */
 function deepest(html: string): HTMLElement {
@@ -25,7 +28,7 @@ function deepest(html: string): HTMLElement {
 }
 
 /** A glyph builder standing in for the shared primitive. */
-function stubGlyph(): (path: string) => Element | null {
+function stubGlyph(): GlyphBuilder {
   return (path: string) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute(ICON_ATTR, '')
@@ -45,7 +48,7 @@ function stubGlyph(): (path: string) => Element | null {
  * @param label - the letters the artwork paints.
  * @returns a glyph builder emitting that label.
  */
-function stubTextGlyph(label: string): (path: string) => Element | null {
+function stubTextGlyph(label: string): GlyphBuilder {
   return () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.setAttribute(ICON_ATTR, '')
@@ -82,12 +85,23 @@ const attached: ChipEnhancement[] = []
  * otherwise leave an observer watching the document, and the next case's chips
  * would be re-dressed by the previous case's layer.
  * @param glyph - glyph builder for this case.
+ * @param preferences - the rendering to start from; the defaults when omitted.
+ * @param skillLabel - formats the name with the locale's skill label.
  * @returns the attachment.
  */
-function attach(glyph: (path: string) => Element | null): ChipEnhancement {
-  const enhancement = attachChipEnhancement(glyph)
+function attach(
+  glyph: GlyphBuilder,
+  preferences: ChipPreferences = DEFAULT_PREFERENCES,
+  skillLabel = (name: string) => en['chip.skill'].replace('{name}', () => name),
+): ChipEnhancement {
+  const enhancement = attachChipEnhancement(glyph, preferences, skillLabel)
   attached.push(enhancement)
   return enhancement
+}
+
+/** The rendering the settings ask for, with some of it changed. */
+function preferences(override: Partial<ChipPreferences>): ChipPreferences {
+  return { ...DEFAULT_PREFERENCES, ...override }
 }
 
 beforeEach(() => { document.body.innerHTML = '' })
@@ -107,6 +121,19 @@ describe('displayNameOf', () => {
 
   it('returns a bare name unchanged', () => {
     expect(displayNameOf('profile.ts')).toBe('profile.ts')
+  })
+
+  it('uses the skill directory on POSIX and Windows paths', () => {
+    expect(displayNameOf('~/.codex/skills/pdf/SKILL.md')).toBe('pdf')
+    expect(displayNameOf('C:\\work\\skills\\paper writer\\SKILL.md')).toBe('paper writer')
+    expect(displayNameOf('skills/pdf/README.md')).toBe('README.md')
+  })
+
+  it('keeps the basename when no skill directory is named or the target is a directory', () => {
+    expect(displayNameOf('SKILL.md')).toBe('SKILL.md')
+    expect(displayNameOf('./SKILL.md')).toBe('SKILL.md')
+    expect(displayNameOf('C:\\SKILL.md')).toBe('SKILL.md')
+    expect(displayNameOf('skills/pdf/SKILL.md', true)).toBe('SKILL.md')
   })
 
   it('drops trailing separators on a directory reference', () => {
@@ -190,15 +217,38 @@ describe('recognizeChip', () => {
   })
 })
 
+/** Mount the conversation flow with the given markup inside it. */
+function flow(markup: string): HTMLElement {
+  const host = document.createElement('div')
+  host.setAttribute('data-chat-flow', '')
+  host.innerHTML = markup
+  document.body.append(host)
+  return host
+}
+
 describe('attachChipEnhancement', () => {
-  /** Build the conversation flow with one tool chip inside it. */
-  function flow(markup: string): HTMLElement {
-    const host = document.createElement('div')
-    host.setAttribute('data-chat-flow', '')
-    host.innerHTML = markup
-    document.body.append(host)
-    return host
-  }
+  it('localizes the skill name on a read row and resolves its menu to the original file', () => {
+    const path = '/w/.agents/skills/paper.write/SKILL.md'
+    const host = flow(`<div data-tool="read"><button class="_fileLink_1ypvv_59">${path}</button></div>`)
+    let template: string = zh['chip.skill']
+    const enhancement = attach(stubGlyph(), DEFAULT_PREFERENCES, name => template.replace('{name}', () => name))
+    const button = host.querySelector('button')
+
+    enhancement.scan()
+    expect(button?.textContent).toBe('paper.write 技能')
+    expect(button?.getAttribute(FULL_PATH_ATTR)).toBe(path)
+    expect(detectTarget(button ?? null)).toEqual({ kind: 'file', path, source: 'tool' })
+
+    template = en['chip.skill']
+    enhancement.scan()
+    expect(button?.textContent).toBe('paper.write Skill')
+    expect(detectTarget(button ?? null)).toEqual({ kind: 'file', path, source: 'tool' })
+
+    enhancement.configure(preferences({ shortNames: false }))
+    expect(button?.textContent).toBe(path)
+    enhancement.configure(preferences({ iconStyle: 'none' }))
+    expect(button?.textContent).toBe('paper.write Skill')
+  })
 
   it('re-dresses every chip shape and leaves the rest of the document alone', () => {
     flow(`
@@ -501,5 +551,197 @@ describe('glyphs that paint their label as text', () => {
     card.append(button)
 
     expect(detectTarget(button)).toEqual({ kind: 'file', path: CSS_PATH, source: 'tool' })
+  })
+})
+
+/** A style plugin's file row: its own path button, the path in a span of its own. */
+const styledFileRow = (path: string): string => (
+  `<div data-tool="edit"><div role="button" aria-expanded="false"><span>编辑</span>`
+  + `<button type="button" class="dsh-claude-file-link"><span>${path}</span></button></div></div>`
+)
+
+/** An official multi-file patch summary: one line of plain separators and per-file links. */
+const patchSummary = (first: string, second: string): string => (
+  `<div data-tool="edit"><div role="button" aria-expanded="false"><span class="X_fileLinks">`
+  + `<button type="button" class="X_fileTargetLink">${first}</button> · `
+  + `<button type="button" class="X_fileTargetLink">${second}</button></span></div></div>`
+)
+
+describe('recognizeChip on the file rows a shell draws', () => {
+  it('recognizes the path button a style plugin substitutes on a file row', () => {
+    const button = deepest(styledFileRow('plugins/a/src/b.tsx')).closest('button')
+    expect(recognizeChip(button)).toMatchObject({ shape: 'tool', path: 'plugins/a/src/b.tsx', directory: false })
+  })
+
+  it('recognizes each file of a multi-file patch summary', () => {
+    const card = deepest(patchSummary('src/a.ts', 'src/b.ts')).closest('[data-tool]')
+    const paths = [...card.querySelectorAll('button')].map(button => recognizeChip(button)?.path)
+    expect(paths).toEqual(['src/a.ts', 'src/b.ts'])
+  })
+
+  it('keeps the menu acting on the style plugin’s file row', () => {
+    const button = deepest(styledFileRow('plugins/a/src/b.tsx')).closest('button')
+    expect(detectTarget(button)).toEqual({
+      kind: 'file', path: 'plugins/a/src/b.tsx', source: 'tool',
+    })
+  })
+
+  it('leaves a style plugin’s button alone when its text names no path', () => {
+    const button = deepest('<div data-tool="edit"><button type="button" class="dsh-claude-file-link"><span>12 处修改</span></button></div>').closest('button')
+    expect(recognizeChip(button)).toBeUndefined()
+  })
+
+  it('reads a wrapped chip that landed inside a tool card as a mention, from its stamp', () => {
+    // The inline layer dresses a wrapped path with the official chip classes,
+    // and a copy inside a `[data-tool]` card carries the card button's class.
+    const chip = deepest(
+      '<div data-tool="edit"><p><button class="X_fileLink X_fileMention" data-flm-inline data-flm-kind="dir" data-flm-full-path="/w/src" title="/w/src">src</button></p></div>',
+    )
+    expect(recognizeChip(chip)).toMatchObject({ shape: 'mention', path: '/w/src', directory: true })
+  })
+})
+
+describe('attachChipEnhancement with preferences', () => {
+  it('dresses a style plugin’s file row: the glyph first, then the file name', () => {
+    flow(styledFileRow('plugins/a/src/b.tsx'))
+    const enhancement = attach(stubGlyph())
+    const button = document.querySelector('button') as HTMLButtonElement
+    expect(button.firstElementChild?.hasAttribute(ICON_ATTR)).toBe(true)
+    expect(button.querySelector(`[${ICON_ATTR}]`)?.getAttribute(ICON_STYLE_ATTR)).toBe('dsh')
+    expect(button.textContent).toBe('b.tsx')
+    expect(button.getAttribute(FULL_PATH_ATTR)).toBe('plugins/a/src/b.tsx')
+    // The span the shell owns is still the one holding the text.
+    expect(button.lastElementChild?.tagName).toBe('SPAN')
+    enhancement.dispose()
+  })
+
+  it('dresses every file of a multi-file patch summary', () => {
+    flow(patchSummary('src/a.ts', 'src/b.ts'))
+    const enhancement = attach(stubGlyph())
+    const buttons = [...document.querySelectorAll('button')]
+    expect(buttons.map(button => button.textContent)).toEqual(['a.ts', 'b.ts'])
+    expect(buttons.every(button => button.querySelector(`[${ICON_ATTR}]`) !== null)).toBe(true)
+    enhancement.dispose()
+  })
+
+  it('starts from the preferences it is attached with', () => {
+    flow('<div data-tool="read"><button class="A_fileLink">a/b/c.ts</button></div>')
+    const enhancement = attach(stubGlyph(), preferences({ iconStyle: 'none', shortNames: false }))
+    const button = document.querySelector('button') as HTMLButtonElement
+    // No glyph and the full path — yet stamped, so the menu still acts on it.
+    expect(button.querySelector(`[${ICON_ATTR}]`)).toBeNull()
+    expect(button.textContent).toBe('a/b/c.ts')
+    expect(button.getAttribute(FULL_PATH_ATTR)).toBe('a/b/c.ts')
+    enhancement.dispose()
+  })
+
+  it('draws the glyph in the style the settings name, and none when they name none', () => {
+    flow('<div data-tool="read"><button class="A_fileLink">a/b/c.ts</button></div>')
+    const asked: [string, boolean][] = []
+    const stub = stubGlyph()
+    const enhancement = attach((path, style, directory) => { asked.push([style, directory]); return stub(path) })
+    const button = document.querySelector('button') as HTMLButtonElement
+
+    expect(asked).toEqual([['dsh', false]])
+    expect(button.querySelectorAll(`[${ICON_ATTR}]`)).toHaveLength(1)
+
+    enhancement.configure(preferences({ iconStyle: 'mono' }))
+    expect(asked.at(-1)).toEqual(['mono', false])
+    // One glyph, rebuilt for the new artwork rather than added to.
+    expect(button.querySelectorAll(`[${ICON_ATTR}]`)).toHaveLength(1)
+    expect(button.querySelector(`[${ICON_ATTR}]`)?.getAttribute(ICON_STYLE_ATTR)).toBe('mono')
+    expect(button.textContent).toBe('c.ts')
+
+    enhancement.configure(preferences({ iconStyle: 'none' }))
+    expect(asked).toHaveLength(2)
+    expect(button.querySelector(`[${ICON_ATTR}]`)).toBeNull()
+    // The name stays: the artwork and the name are two settings.
+    expect(button.textContent).toBe('c.ts')
+
+    enhancement.configure(preferences({ iconStyle: 'dsh' }))
+    expect(button.querySelectorAll(`[${ICON_ATTR}]`)).toHaveLength(1)
+    expect(button.querySelector(`[${ICON_ATTR}]`)?.getAttribute(ICON_STYLE_ATTR)).toBe('dsh')
+    enhancement.dispose()
+  })
+
+  it('shows the full path while the settings turn short names off', () => {
+    flow('<div data-tool="read"><button class="A_fileLink">a/b/c.ts</button></div>')
+    const enhancement = attach(stubGlyph())
+    const button = document.querySelector('button') as HTMLButtonElement
+    expect(button.textContent).toBe('c.ts')
+
+    enhancement.configure(preferences({ shortNames: false }))
+    expect(button.textContent).toBe('a/b/c.ts')
+    expect(button.querySelector(`[${ICON_ATTR}]`)).not.toBeNull()
+    expect(button.getAttribute(SHOWN_NAME_ATTR)).toBe('a/b/c.ts')
+
+    enhancement.configure(preferences({ shortNames: true }))
+    expect(button.textContent).toBe('c.ts')
+    enhancement.dispose()
+  })
+
+  it('tells the glyph builder which chips name a directory', () => {
+    flow('<p><button class="X_fileLink" data-flm-inline data-flm-kind="dir" data-flm-full-path="/w/src" title="/w/src">src</button></p>')
+    const asked: [string, boolean][] = []
+    const stub = stubGlyph()
+    const enhancement = attach((path, style, directory) => { asked.push([path, directory]); return stub(path) })
+    expect(asked).toEqual([['/w/src', true]])
+    enhancement.dispose()
+  })
+})
+
+describe('a tool call’s body', () => {
+  /** A disclosure card whose path chip sits in the body, outside the row. */
+  const withBodyChip = (): string => (
+    '<div data-tool="others"><div role="button" aria-expanded="true"></div>'
+    + '<div class="X_bodyWrap"><button class="A_fileLink">a/b/c.ts</button></div></div>'
+  )
+
+  it('keeps a chip inside the body exactly as the shell rendered it', () => {
+    flow(withBodyChip())
+    const enhancement = attach(stubGlyph())
+    const button = document.querySelector('button') as HTMLButtonElement
+    expect(button.textContent).toBe('a/b/c.ts')
+    expect(button.querySelector(`[${ICON_ATTR}]`)).toBeNull()
+    expect(button.hasAttribute(ENHANCED_ATTR)).toBe(false)
+    expect(button.hasAttribute(FULL_PATH_ATTR)).toBe(false)
+    enhancement.dispose()
+  })
+
+  it('dresses the body’s chips once the settings include them', () => {
+    flow(withBodyChip())
+    const enhancement = attach(stubGlyph())
+    enhancement.configure(preferences({ toolBodies: true }))
+    const button = document.querySelector('button') as HTMLButtonElement
+    expect(button.textContent).toBe('c.ts')
+    expect(button.querySelector(`[${ICON_ATTR}]`)).not.toBeNull()
+    enhancement.dispose()
+  })
+
+  it('gives a body chip back the shell’s rendering when the settings exclude it again', () => {
+    flow(withBodyChip())
+    const enhancement = attach(stubGlyph())
+    enhancement.configure(preferences({ toolBodies: true }))
+    enhancement.configure(preferences({ toolBodies: false }))
+    const button = document.querySelector('button') as HTMLButtonElement
+    expect(button.textContent).toBe('a/b/c.ts')
+    expect(button.querySelector(`[${ICON_ATTR}]`)).toBeNull()
+    expect(button.hasAttribute(ENHANCED_ATTR)).toBe(false)
+    expect(button.hasAttribute(SHOWN_NAME_ATTR)).toBe(false)
+    // The stamp of the full path is true of the chip either way, and the menu reads it.
+    expect(detectTarget(button)).toEqual({ kind: 'file', path: 'a/b/c.ts', source: 'tool' })
+    enhancement.dispose()
+  })
+
+  it('keeps dressing the description line while the body stays plain', () => {
+    flow(
+      '<div data-tool="edit"><div role="button" aria-expanded="false"><button class="A_fileLink">src/a.ts</button></div>'
+      + '<div class="X_bodyWrap"><button class="A_fileLink">src/b.ts</button></div></div>',
+    )
+    const enhancement = attach(stubGlyph())
+    const [description, body] = [...document.querySelectorAll('button')]
+    expect(description?.textContent).toBe('a.ts')
+    expect(body?.textContent).toBe('src/b.ts')
+    enhancement.dispose()
   })
 })

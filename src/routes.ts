@@ -58,6 +58,8 @@ export interface RouteDeps {
   readonly sessionCwd?: (sessionId: string) => Promise<string | undefined>
   /** dsh-remote-ide-open host service, when that plugin is loaded. */
   readonly remoteIdeOpen?: () => RemoteIdeBridge | undefined
+  /** Profile entry id the settings form of this plugin is addressed by; absent without a Loader. */
+  readonly settingsNamespace?: string
   /** ssh spawn seam; tests supply their own so no spec runs a real ssh. */
   readonly sshCapture?: (argv: readonly string[], limit: number) => Promise<Buffer>
 }
@@ -457,6 +459,7 @@ export function buildRoutes(deps: RouteDeps): readonly RouteDefinition[] {
           openUrl: urlArgv('https://example.invalid/', platform) !== undefined,
           saveAs: desktop,
           saveLink: platform !== 'other',
+          ...(deps.settingsNamespace === undefined ? {} : { settingsNamespace: deps.settingsNamespace }),
         }
         sendJson(response, 200, payload)
       }),

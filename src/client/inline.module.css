@@ -11,10 +11,12 @@
 /* Inline layout is this layer's own contract, independent of whatever
    official classes a page lent the chip: the copied classes style colors and
    borders, but a tool-row class would otherwise lay the chip out as a block
-   and every wrapped path would break onto its own line. */
+   and every wrapped path would break onto its own line.
+   The children align on the baseline, not the center: the glyph carries no
+   text baseline (`chips.module.css` records what centering did to one). */
 [data-flm-inline] {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   max-width: 100%;
 }
 

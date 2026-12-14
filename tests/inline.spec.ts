@@ -8,7 +8,8 @@
  * about the layer's own contract.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { attachInlinePathChips, extractPathCandidates, INLINE_ATTR, INLINE_KIND_ATTR, type InlineChipLayer } from '../src/client/inline.ts'
+import { attachInlinePathChips, extractPathCandidates, INLINE_ATTR, INLINE_KIND_ATTR, INLINE_TOKEN_ATTR, type InlineChipLayer } from '../src/client/inline.ts'
+import { DEFAULT_PREFERENCES, type ChipPreferences } from '../src/client/preferences.ts'
 import { CHIP_SELECTOR, recognizeChip } from '../src/client/chips.ts'
 import { FULL_PATH_ATTR } from '../src/client/surfaces.ts'
 
@@ -52,6 +53,22 @@ describe('candidate extraction', () => {
   it('trims prose dressing, ASCII and CJK alike', () => {
     expect(tokensOf('（见 /Users/a/b/c.md，后面还有）')).toEqual(['/Users/a/b/c.md'])
     expect(tokensOf('产出在 `src/a.ts`。')).toEqual(['src/a.ts'])
+  })
+
+  it('keeps a leading dot, which begins a path far more often than it ends a sentence', () => {
+    // Stripped as punctuation the dot turned `./x/y` into a rooted token,
+    // which the Host resolved against the filesystem's root — naming whatever
+    // sits there instead of the file the message meant.
+    expect(tokensOf('运行 ./scripts/build.sh 后再提交。')).toEqual(['./scripts/build.sh'])
+    expect(tokensOf('见 ../docs/指南.md')).toEqual(['../docs/指南.md'])
+    expect(tokensOf('（./部署/方案.docx）')).toEqual(['./部署/方案.docx'])
+    // A hidden directory is a directory.
+    expect(tokensOf('见 .github/workflows/ci.yml')).toEqual(['.github/workflows/ci.yml'])
+  })
+
+  it('still trims the punctuation a sentence closes a path with', () => {
+    expect(tokensOf('产出在 src/a/b.ts.')).toEqual(['src/a/b.ts'])
+    expect(tokensOf('改 src/a/b.ts；再提交')).toEqual(['src/a/b.ts'])
   })
 
   it('never yields a URL or a bare slash word', () => {
@@ -186,6 +203,51 @@ describe('wrapping', () => {
   })
 })
 
+describe('asking the Host', () => {
+  /** Ten distinct tokens, as one paragraph a pass asks about at once. */
+  const TOKENS = Array.from({ length: 10 }, (_, index) => `/w/ask/${String(index)}/a.ts`)
+
+  it('asks about at most four tokens at once, and about every token in the end', async () => {
+    const host = mount(`<p>${TOKENS.map(token => `见 ${token}`).join('，')}</p>`)
+    let inFlight = 0
+    let mostInFlight = 0
+    const asked: string[] = []
+    layer = attachInlinePathChips({
+      stat: async token => {
+        asked.push(token)
+        inFlight += 1
+        mostInFlight = Math.max(mostInFlight, inFlight)
+        // A round trip long enough for the rest of the burst to queue behind.
+        await new Promise(resolve => { setTimeout(resolve, 5) })
+        inFlight -= 1
+        return { path: token, isDirectory: false }
+      },
+      open: () => {},
+    })
+    await vi.waitFor(() => { expect(host.querySelectorAll(`[${INLINE_ATTR}]`)).toHaveLength(TOKENS.length) })
+    expect(mostInFlight).toBe(4)
+    expect(asked).toHaveLength(TOKENS.length)
+  })
+
+  it('asks about none of the tokens still waiting when the layer stops', async () => {
+    mount(`<p>${TOKENS.map(token => `见 ${token}`).join('，')}</p>`)
+    let asked = 0
+    layer = attachInlinePathChips({
+      stat: async () => {
+        asked += 1
+        await new Promise(resolve => { setTimeout(resolve, 5) })
+        return null
+      },
+      open: () => {},
+    })
+    // Four are in flight; the other six wait for a slot.
+    await new Promise(resolve => { setTimeout(resolve, 1) })
+    layer.dispose()
+    await new Promise(resolve => { setTimeout(resolve, 40) })
+    expect(asked).toBe(4)
+  })
+})
+
 describe('integration with the display layer', () => {
   it('the wrapped chip is a recognized chip the re-dress pass styles', async () => {
     const host = mount('<p>/w/docs/方案.docx</p>')
@@ -196,5 +258,130 @@ describe('integration with the display layer', () => {
     await vi.waitFor(() => { expect(host.querySelector(CHIP_SELECTOR)).not.toBeNull() })
     const chip = host.querySelector(CHIP_SELECTOR)!
     expect(recognizeChip(chip)).toMatchObject({ shape: 'mention', path: '/w/docs/方案.docx' })
+  })
+})
+
+describe('a tool call’s body', () => {
+  /** The rendering the settings ask for, with the tool bodies changed. */
+  const withBodies = (toolBodies: boolean): ChipPreferences => ({ ...DEFAULT_PREFERENCES, toolBodies })
+
+  /** A terminal card whose body echoes one command on its prompt line. */
+  const terminalCard = (command: string): string => (
+    `<div data-slot="tool.call.toolview"><div data-sample="bash" role="button" aria-expanded="false"><span>Run</span></div>`
+    + `<div class="X_card"><div class="X_bodyWrap"><div data-terminal data-body>`
+    + `<div class="X_prompt"><span data-command-text="true">${command}</span></div></div></div></div>`
+  )
+  const COMMAND = 'cd ./scripts && ./scripts/build.sh'
+
+  it('stays plain text: a command line is a parameter, not prose', async () => {
+    const host = mount(terminalCard(COMMAND))
+    const stat = vi.fn(async () => ({ path: '/w/scripts/build.sh', isDirectory: false }))
+    layer = attachInlinePathChips({ stat, open: () => {} })
+    await new Promise(resolve => { setTimeout(resolve, 30) })
+    // The Host is not even asked: there is nothing to confirm for a body.
+    expect(stat).not.toHaveBeenCalled()
+    expect(host.querySelector(`[${INLINE_ATTR}]`)).toBeNull()
+    expect(host.textContent).toContain(COMMAND)
+  })
+
+  it('is chipped once the settings include it, and unwrapped when they stop', async () => {
+    const host = mount(terminalCard(COMMAND) + '<p>见 ./scripts/build.sh 请查收。</p>')
+    layer = attachInlinePathChips({
+      stat: async () => ({ path: '/w/scripts/build.sh', isDirectory: false }),
+      open: () => {},
+    })
+    await vi.waitFor(() => { expect(host.querySelectorAll(`[${INLINE_ATTR}]`)).toHaveLength(1) })
+
+    layer.configure(withBodies(true))
+    await vi.waitFor(() => { expect(host.querySelectorAll(`[${INLINE_ATTR}]`)).toHaveLength(2) })
+    const inBody = host.querySelector('[data-terminal]')!.querySelector(`[${INLINE_ATTR}]`)
+    expect(inBody?.getAttribute(INLINE_TOKEN_ATTR)).toBe('./scripts/build.sh')
+
+    layer.configure(withBodies(false))
+    expect(host.querySelector('[data-terminal]')!.querySelector(`[${INLINE_ATTR}]`)).toBeNull()
+    // The command line reads exactly as the shell rendered it.
+    expect(host.querySelector('[data-terminal]')!.textContent).toContain(COMMAND)
+    // The prose chip is untouched by a setting about tool bodies.
+    expect(host.querySelector('p')!.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull()
+  })
+
+  it('carries the token it replaced, so an unwrapped chip restores the sentence', async () => {
+    const host = mount(terminalCard('Run ./scripts/build.sh;'))
+    layer = attachInlinePathChips({
+      stat: async () => ({ path: '/w/scripts/build.sh', isDirectory: false }),
+      open: () => {},
+    })
+    layer.configure(withBodies(true))
+    await vi.waitFor(() => { expect(host.querySelector('[data-terminal]')!.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull() })
+    layer.configure(withBodies(false))
+    expect(host.querySelector('[data-terminal]')!.textContent).toBe('Run ./scripts/build.sh;')
+  })
+})
+
+describe('the Settings page', () => {
+  it('keeps its sample chips as the page drew them', async () => {
+    // The preview prints paths to show what the settings do; they are this
+    // plugin's own rendering, not prose to chip.
+    const host = mount('<div data-flm-settings-page=""><span data-flm-settings-chip="dsh">src/client/SideChatView.tsx</span></div>')
+    const stat = vi.fn(async () => ({ path: '/w/src/client/SideChatView.tsx', isDirectory: false }))
+    layer = attachInlinePathChips({ stat, open: () => {} })
+    await new Promise(resolve => { setTimeout(resolve, 30) })
+    expect(stat).not.toHaveBeenCalled()
+    expect(host.querySelector(`[${INLINE_ATTR}]`)).toBeNull()
+  })
+})
+
+describe('the Session a chip belongs to', () => {
+  const stat = vi.fn(async () => ({ path: '/Users/a/材料/方案.docx', isDirectory: false }))
+  const open = vi.fn()
+
+  beforeEach(() => { stat.mockClear(); open.mockClear() })
+
+  it('is read off the conversation the text sits in, and travels with the token and the click', async () => {
+    const host = mount('<div data-conversation-session="session-a"><p>见 /Users/a/材料/方案.docx</p></div>')
+    layer = attachInlinePathChips({ stat, open })
+    await vi.waitFor(() => { expect(host.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull() })
+    expect(stat).toHaveBeenCalledWith('/Users/a/材料/方案.docx', 'session-a')
+    host.querySelector(`[${INLINE_ATTR}]`)!.click()
+    expect(open).toHaveBeenCalledWith('/Users/a/材料/方案.docx', false, 'session-a')
+  })
+
+  it('names each conversation its own: two mounted, one Session each', async () => {
+    const host = mount(
+      '<div data-conversation-session="session-a"><p>见 /Users/a/材料/方案.docx</p></div>'
+      + '<div data-conversation-session="session-b"><p>见 /Users/a/材料/方案.docx</p></div>',
+    )
+    layer = attachInlinePathChips({ stat, open })
+    await vi.waitFor(() => { expect(host.querySelectorAll(`[${INLINE_ATTR}]`)).toHaveLength(2) })
+    // The token is asked about once; the Session still travels with each chip.
+    expect(stat).toHaveBeenCalledTimes(1)
+    const [first, second] = host.querySelectorAll(`[${INLINE_ATTR}]`)
+    first!.click()
+    second!.click()
+    expect(open.mock.calls).toEqual([
+      ['/Users/a/材料/方案.docx', false, 'session-a'],
+      ['/Users/a/材料/方案.docx', false, 'session-b'],
+    ])
+  })
+
+  it('falls back to the Session the composition names for text outside every conversation', async () => {
+    const host = mount('<p>见 /Users/a/材料/方案.docx</p>')
+    layer = attachInlinePathChips({
+      stat,
+      open,
+      session: node => node.parentElement?.closest('[data-conversation-session]')?.getAttribute('data-conversation-session') ?? 'session-injected',
+    })
+    await vi.waitFor(() => { expect(host.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull() })
+    expect(stat).toHaveBeenCalledWith('/Users/a/材料/方案.docx', 'session-injected')
+    host.querySelector(`[${INLINE_ATTR}]`)!.click()
+    expect(open).toHaveBeenCalledWith('/Users/a/材料/方案.docx', false, 'session-injected')
+  })
+
+  it('hands the Host no Session for text that belongs to none', async () => {
+    const host = mount('<p>见 /Users/a/材料/方案.docx</p>')
+    layer = attachInlinePathChips({ stat, open })
+    await vi.waitFor(() => { expect(host.querySelector(`[${INLINE_ATTR}]`)).not.toBeNull() })
+    // The layer itself names none; what to do about that is the Host caller's.
+    expect(stat).toHaveBeenCalledWith('/Users/a/材料/方案.docx', undefined)
   })
 })

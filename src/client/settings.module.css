@@ -1,0 +1,146 @@
+/* This plugin's Settings page.
+   The rows are laid out like the shell's own settings rows (its font-size and
+   developer-tools rows): the same cell rhythm, the same hairline separator,
+   and the same title and description type, so the page reads as one of the
+   panel's own. Class names are rewritten by the build's CSS-modules step. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 48px;
+}
+
+/* Narrow settings panel: the 48px gutter separates the label from its control
+   across a wide row, and only squeezes the label here. */
+@media (max-width: 767px) {
+  html:not([data-windows-titlebar]):not([data-platform='darwin']) .rowText {
+    padding-right: 16px;
+  }
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.desc {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* A refused write, said once under the rows. */
+.alert {
+  padding: 8px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* Why the controls are locked when no write is in flight. */
+.note {
+  padding: 8px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 0;
+}
+
+/* The sample chips on the surface the shell puts a control on. */
+.previewLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 8px 14px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 13px;
+  line-height: 24px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The conversation's own path chip: the link colour, medium weight, and a
+   glyph seated on the middle of the line (the baseline alignment the chips'
+   own sheet records). */
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  color: var(--dsw-alias-link);
+  font-weight: 500;
+}
+
+.chipGlyph {
+  flex: none;
+  align-self: center;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 5px;
+}
+
+.chipGlyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Stand-in for the shell's segmented control, on a shell without one. */
+.choice {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.choiceButton {
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.choiceButton[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+}
+
+.choiceButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

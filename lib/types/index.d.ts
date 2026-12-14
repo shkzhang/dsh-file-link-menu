@@ -6,10 +6,15 @@
  * probed application, stream a Session file as an attachment, hand a URL to
  * the default browser, and stream a remote URL as an attachment. It also turns
  * an attached file's display name back into the stored path its card cannot
- * carry. The browser never sees a Host path it can act on without this half
- * verifying it first.
+ * carry, and answers which workspace root a Session's paths resolve against
+ * ({@link workspaceReader}). The browser never sees a Host path it can act on
+ * without this half verifying it first.
+ *
+ * The module also exports the plugin's `Config` ({@link Config}): the schema
+ * the settings service builds this plugin's settings form from.
  */
 import type { Context } from '@deepseek-ai/cordis';
+export { Config } from './settings.ts';
 /** Cordis function-plugin name. */
 export declare const name = "dsh-file-link-menu";
 /** The route carrier and the trust fence guarding every route. */

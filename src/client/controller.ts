@@ -55,6 +55,9 @@ export class FileLinkMenuController {
         openUrl: payload.openUrl === true,
         saveAs: payload.saveAs === true,
         saveLink: payload.saveLink === true,
+        ...(typeof payload.settingsNamespace === 'string' && payload.settingsNamespace !== ''
+          ? { settingsNamespace: payload.settingsNamespace }
+          : {}),
       }
       return this.caps
     } catch {

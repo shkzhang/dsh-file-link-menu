@@ -1,0 +1,197 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.2.0); defaults to latest GitHub Release'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish dsh-file-link-menu to npm (OIDC)
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/dsh-file-link-menu
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24 (npm >= 11.5.1 for OIDC Trusted Publishing)
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Ensure npm >= 11.5.1
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const ver = execFileSync("npm", ["-v"], { encoding: "utf8" }).trim();
+            console.log("Current npm:", ver);
+            const [maj, min, pat] = ver.split(".").map(Number);
+            const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
+            if (!ok) {
+              console.log("Upgrading npm to latest for OIDC Trusted Publishing...");
+              execFileSync("npm", ["install", "-g", "npm@latest"], { stdio: "inherit" });
+              console.log("Upgraded npm:", execFileSync("npm", ["-v"], { encoding: "utf8" }).trim());
+            }
+          '
+
+      - name: Download and verify GitHub Release tarball
+        id: asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          node --input-type=module - <<'EOF'
+          import { createHash } from 'node:crypto'
+          import { execFileSync } from 'node:child_process'
+          import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+          import { tmpdir } from 'node:os'
+          import { join } from 'node:path'
+
+          const token = process.env.GH_TOKEN
+          const repo = process.env.REPO
+          const requestedTag = (process.env.EVENT_TAG || process.env.INPUT_TAG || '').trim()
+          const headers = {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+          }
+
+          async function fetchRelease() {
+            const url = requestedTag
+              ? `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(requestedTag)}`
+              : `https://api.github.com/repos/${repo}/releases/latest`
+            const res = await fetch(url, { headers })
+            if (!res.ok) throw new Error(`Failed to fetch release (${res.status}): ${await res.text()}`)
+            return res.json()
+          }
+
+          let release
+          let asset
+          let version
+          let expectedName
+          for (let attempt = 1; attempt <= 6; attempt += 1) {
+            release = await fetchRelease()
+            const tag = String(release.tag_name ?? '')
+            if (!tag.startsWith('v')) throw new Error(`Expected release tag starting with "v", got "${tag}"`)
+            version = tag.slice(1)
+            expectedName = `dsh-file-link-menu-${version}.tgz`
+            asset = (release.assets ?? []).find(item => item.name === expectedName)
+            if (asset) break
+            if (attempt < 6) {
+              console.log(`Waiting for asset ${expectedName} on ${tag} (attempt ${attempt}/6)...`)
+              await new Promise(resolve => setTimeout(resolve, 5_000))
+            }
+          }
+          if (!asset) throw new Error(`Release ${release.tag_name} does not contain expected asset ${expectedName}`)
+
+          const dl = await fetch(asset.url, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: 'application/octet-stream',
+              'X-GitHub-Api-Version': '2022-11-28',
+            },
+          })
+          if (!dl.ok) throw new Error(`Failed to download ${expectedName} (${dl.status})`)
+          const bytes = Buffer.from(await dl.arrayBuffer())
+          const outPath = join(process.cwd(), expectedName)
+          writeFileSync(outPath, bytes)
+
+          const sha256 = createHash('sha256').update(bytes).digest('hex')
+          const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`
+
+          const inspectDir = mkdtempSync(join(tmpdir(), 'verify-tarball-'))
+          try {
+            execFileSync('tar', ['-xzf', outPath, '-C', inspectDir])
+            const pkg = JSON.parse(readFileSync(join(inspectDir, 'package', 'package.json'), 'utf8'))
+            if (pkg.name !== 'dsh-file-link-menu') {
+              throw new Error(`Tarball package name mismatch: expected dsh-file-link-menu, got ${pkg.name}`)
+            }
+            if (pkg.version !== version) {
+              throw new Error(`Tarball version mismatch: expected ${version}, got ${pkg.version}`)
+            }
+            for (const rel of ['lib/index.js', 'lib/client.js']) {
+              execFileSync(process.execPath, ['--check', join(inspectDir, 'package', rel)])
+            }
+          } finally {
+            rmSync(inspectDir, { recursive: true, force: true })
+          }
+
+          console.log(`Verified ${expectedName}: version=${version}, bytes=${bytes.length}, sha256=${sha256}, integrity=${integrity}`)
+          appendFileSync(process.env.GITHUB_OUTPUT, [
+            `tarball=${outPath}`,
+            `version=${version}`,
+            `integrity=${integrity}`,
+            `sha256=${sha256}`,
+          ].join('\n') + '\n')
+          EOF
+
+      - name: Check if version is already published on npm
+        id: check
+        env:
+          VERSION: ${{ steps.asset.outputs.version }}
+        run: |
+          if npm view "dsh-file-link-menu@${VERSION}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            echo "dsh-file-link-menu@${VERSION} is already published on npm."
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish verified tarball to npm via Trusted Publishing (OIDC)
+        if: steps.check.outputs.already_published != 'true'
+        env:
+          TARBALL: ${{ steps.asset.outputs.tarball }}
+          VERSION: ${{ steps.asset.outputs.version }}
+        run: |
+          TAG_ARG="--tag latest"
+          if [[ "${VERSION}" == *-* ]]; then
+            TAG_ARG="--tag next"
+          fi
+          npm publish "${TARBALL}" --access public --provenance ${TAG_ARG} --registry=https://registry.npmjs.org
+
+      - name: Verify published npm metadata and integrity
+        env:
+          VERSION: ${{ steps.asset.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ steps.asset.outputs.integrity }}
+        run: |
+          node --input-type=module - <<'EOF'
+          const version = process.env.VERSION
+          const expected = process.env.EXPECTED_INTEGRITY
+          for (let attempt = 1; attempt <= 30; attempt += 1) {
+            const res = await fetch(`https://registry.npmjs.org/dsh-file-link-menu/${encodeURIComponent(version)}`)
+            if (res.ok) {
+              const meta = await res.json()
+              const actual = meta?.dist?.integrity
+              console.log(`Published dsh-file-link-menu@${version}: dist.integrity=${actual}`)
+              if (actual !== expected) {
+                throw new Error(`Integrity mismatch: expected ${expected}, got ${actual}`)
+              }
+              process.exit(0)
+            }
+            console.log(`Waiting for npm registry propagation (${res.status}, attempt ${attempt}/30)...`)
+            await new Promise(resolve => setTimeout(resolve, 10_000))
+          }
+          console.log(`::warning::dsh-file-link-menu@${version} is still being processed asynchronously by npm after 5 minutes; check https://www.npmjs.com/package/dsh-file-link-menu shortly.`)
+          EOF

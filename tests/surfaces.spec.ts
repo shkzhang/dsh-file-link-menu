@@ -5,7 +5,10 @@
  * that must stay with the shell's own menu.
  */
 import { describe, expect, it } from 'vitest'
-import { attachmentTargetOf, detectTarget, httpUrlOf, isPasteName, looksLikePath, pathCandidateOf, referencePathOf } from '../src/client/surfaces.ts'
+import {
+  attachmentTargetOf, detectTarget, httpUrlOf, inToolBody, isPasteName, looksLikePath, menuPointOf, pathCandidateOf, referencePathOf,
+  sessionOf,
+} from '../src/client/surfaces.ts'
 
 /** Build one element tree from HTML and return the deepest element. */
 function deepest(html: string): Element {
@@ -346,5 +349,157 @@ describe('markdown renderer file-link chips', () => {
       '<p><button type="button" class="_fileMention_uddqf_85 _fileLink_uddqf_59" title="外部资料">appendix.tex</button></p>',
     )
     expect(detectTarget(node)).toBeUndefined()
+  })
+})
+
+/** The first element of one tree a selector finds, mounted on the document. */
+function element(html: string, selector: string): HTMLElement {
+  const host = document.createElement('div')
+  host.innerHTML = html
+  document.body.append(host)
+  const found = host.querySelector<HTMLElement>(selector)
+  if (found === null) throw new Error(`the fixture holds no ${selector}`)
+  return found
+}
+
+/** The text node of one tree that carries a given text, as a scan or a gesture sees it. */
+function textNode(html: string, text: string): Node {
+  const host = document.createElement('div')
+  host.innerHTML = html
+  document.body.append(host)
+  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.nodeValue === text) return node
+  }
+  throw new Error(`the fixture holds no text node reading ${JSON.stringify(text)}`)
+}
+
+/** One tool call as the shell lays it out, around whatever a case puts inside. */
+const call = (inner: string): string => `<div data-slot="tool.call.toolview" data-chat-call-id="c1">${inner}</div>`
+
+describe('a tool call’s body', () => {
+  it('is the command line a terminal card echoes, and what it printed', () => {
+    const command = 'cd ./scripts && ./scripts/build.sh'
+    const printed = 'wrote ./scripts/out/a.log'
+    const terminalCard = (body: string, description: string): string => call(
+      `<div data-sample="bash" role="button" aria-expanded="false"><span>${description}</span></div>`
+      + `<div class="X_card"><div class="X_bodyWrap"><div data-terminal data-body>${body}</div></div></div>`,
+    )
+    expect(inToolBody(textNode(
+      terminalCard(`<div class="X_header"><div><span data-command-text="true">${command}</span></div></div>`, ''),
+      command,
+    ))).toBe(true)
+    expect(inToolBody(textNode(terminalCard(`<div class="X_output"><div class="X_line">${printed}</div></div>`, ''), printed))).toBe(true)
+  })
+
+  it('is not the description line a terminal card collapses to', () => {
+    const summary = 'Run ./scripts/build.sh'
+    expect(inToolBody(textNode(
+      call(`<div data-sample="bash" role="button" aria-expanded="false"><span>${summary}</span></div><div class="X_card"></div>`),
+      summary,
+    ))).toBe(false)
+  })
+
+  it('is not the path link a styled file row draws on its description line', () => {
+    const path = 'plugins/a/src/b.tsx'
+    expect(inToolBody(textNode(call(
+      '<div data-tool="edit"><div><div role="button" aria-expanded="false"><span>'
+      + `<button type="button" class="dsh-claude-file-link"><span>${path}</span></button>`
+      + '</span></div></div></div>',
+    ), path))).toBe(false)
+  })
+
+  it('is what a styled file row mounts for the diff and the file content', () => {
+    const changed = '- old line in a/b.ts'
+    expect(inToolBody(textNode(call(
+      '<div data-tool="edit"><div data-open="true"><div role="button" aria-expanded="true"></div>'
+      + `<div class="dsh-claude-file-body"><div class="X_diff"><span>${changed}</span></div></div></div>`,
+    ), changed))).toBe(true)
+    const content = '1: first line of the file'
+    expect(inToolBody(textNode(call(
+      '<div data-tool="read"><div data-open="true"><div role="button" aria-expanded="true"></div>'
+      + `<div class="dsh-claude-file-body"><div><span>${content}</span></div></div></div>`,
+    ), content))).toBe(true)
+  })
+
+  it('is the official body wrapper, whatever the tool', () => {
+    const input = 'the call’s input'
+    expect(inToolBody(textNode(call(
+      '<div data-tool="others"><div role="button" aria-expanded="true"></div>'
+      + `<div class="X_bodyWrap"><div><span>${input}</span></div></div></div>`,
+    ), input))).toBe(true)
+  })
+
+  it('is what sits under a disclosure card’s root outside its row, body wrapper unnamed', () => {
+    const input = 'the call’s input'
+    expect(inToolBody(textNode(call(
+      '<div data-tool="others"><div role="button" aria-expanded="true"></div>'
+      + `<div class="X_ioCard"><div><span>${input}</span></div></div></div>`,
+    ), input))).toBe(true)
+  })
+
+  it('is never a card that has no row to expand', () => {
+    const path = 'a/b/c.ts'
+    expect(inToolBody(textNode(call(`<div data-tool="read"><button class="X_fileLink">${path}</button></div>`), path))).toBe(false)
+  })
+
+  it('is not message prose, whatever container it sits in', () => {
+    const path = 'a/b/c.ts'
+    expect(inToolBody(textNode(call(`<div data-chat-flow-kind="assistant-step"><p>see <span>${path}</span> here</p></div>`), path))).toBe(false)
+    // A class that merely contains the body-wrapper token, outside any tool call.
+    expect(inToolBody(textNode(`<div data-chat-flow><div class="a_bodyWrap_like"><p><span>${path}</span></p></div></div>`, path))).toBe(false)
+  })
+
+  it('answers false for nothing', () => {
+    expect(inToolBody(null)).toBe(false)
+    expect(inToolBody(undefined)).toBe(false)
+    expect(inToolBody(document.createTextNode('loose'))).toBe(false)
+  })
+})
+
+describe('the conversation a node sits in', () => {
+  it('is read off the conversation root, from an element or a text node', () => {
+    const root = deepest('<div data-conversation-session="session-a"><div><p><span>text</span></p></div></div>')
+    expect(sessionOf(root)).toBe('session-a')
+    expect(sessionOf(root.firstChild)).toBe('session-a')
+  })
+
+  it('is undefined outside every conversation', () => {
+    expect(sessionOf(deepest('<p><span>text</span></p>'))).toBeUndefined()
+    expect(sessionOf(null)).toBeUndefined()
+  })
+
+  it('treats an empty id as none', () => {
+    expect(sessionOf(deepest('<div data-conversation-session=""><span>text</span></div>'))).toBeUndefined()
+  })
+})
+
+describe('menuPointOf', () => {
+  /** Where a laid-out control sits: 180 wide at (40, 44), so 20 tall. */
+  const laidOut = (control: Element): void => {
+    control.getBoundingClientRect = () => ({ left: 40, right: 220, top: 44, bottom: 64, width: 180, height: 20, x: 40, y: 44 }) as DOMRect
+  }
+
+  it('is the pointer for a gesture that carries one', () => {
+    const anchor = element('<p><a href="https://example.com/a">a</a></p>', 'a')
+    expect(menuPointOf({ clientX: 311, clientY: 190, target: anchor })).toEqual({ x: 311, y: 190 })
+    // One axis at zero is still a position; only the pair (0, 0) is not.
+    expect(menuPointOf({ clientX: 0, clientY: 44, target: anchor })).toEqual({ x: 0, y: 44 })
+    expect(menuPointOf({ clientX: 9, clientY: 0, target: anchor })).toEqual({ x: 9, y: 0 })
+  })
+
+  it('is the bottom left of the control a positionless gesture named', () => {
+    const button = element('<p><button type="button" title="/w/a.ts"><span>a.ts</span></button></p>', 'button')
+    laidOut(button)
+    expect(menuPointOf({ clientX: 0, clientY: 0, target: button })).toEqual({ x: 40, y: 64 })
+    // A gesture that landed on the text inside the control names the control.
+    expect(menuPointOf({ clientX: 0, clientY: 0, target: button.firstElementChild })).toEqual({ x: 40, y: 64 })
+  })
+
+  it('is the origin for a positionless gesture with nothing laid out to anchor to', () => {
+    // jsdom lays nothing out, which is also what a hidden control reports.
+    const anchor = element('<p><a href="https://example.com/a">a</a></p>', 'a')
+    expect(menuPointOf({ clientX: 0, clientY: 0, target: anchor })).toEqual({ x: 0, y: 0 })
+    expect(menuPointOf({ clientX: 0, clientY: 0, target: null })).toEqual({ x: 0, y: 0 })
   })
 })

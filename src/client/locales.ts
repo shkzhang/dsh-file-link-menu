@@ -2,7 +2,9 @@
  * `dsh.fileLinkMenu` namespace dictionaries.
  *
  * Row labels follow the Host's own file-manager flavour, so a Windows Host
- * says "Show in File Explorer" where macOS says "Reveal in Finder".
+ * says "Show in File Explorer" where macOS says "Reveal in Finder". The
+ * `settings.*` keys are the Settings page: its navigation label, its three
+ * rows, and the two notes its controls can explain themselves with.
  */
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 
@@ -11,6 +13,7 @@ export const NS = 'dsh.fileLinkMenu'
 
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
+  'chip.skill': '{name} 技能',
   'file.preview': '在侧边栏打开',
   'file.open': '打开文件',
   'file.openWith': '打开方式',
@@ -61,6 +64,19 @@ export const zh = {
   'app.warp': 'Warp',
   'app.kitty': 'kitty',
   'app.terminal': '终端',
+  'settings.nav': '文件链接菜单',
+  'settings.iconStyle.title': '图标风格',
+  'settings.iconStyle.desc': '路径标签上文件图标的画法。',
+  'settings.iconStyle.dsh': 'DSH 彩色',
+  'settings.iconStyle.mono': '单色线条',
+  'settings.iconStyle.none': '无图标',
+  'settings.shortNames.title': '只显示文件名',
+  'settings.shortNames.desc': '开启后路径标签只显示文件名，完整路径保留在悬停提示里；关闭则显示完整路径。',
+  'settings.toolBodies.title': '工具参数与输出',
+  'settings.toolBodies.desc': '默认只处理工具调用的描述行；开启后，命令行、终端输出和文件正文里的路径也替换为标签。',
+  'settings.preview.title': '预览',
+  'settings.failed': '设置没有保存，请重试。',
+  'settings.readOnly': '当前部署不接受修改这些设置。',
 } as const
 
 /** Dictionary key union. */
@@ -68,6 +84,7 @@ export type FileLinkMenuKey = keyof typeof zh
 
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
+  'chip.skill': '{name} Skill',
   'file.preview': 'Open in sidebar',
   'file.open': 'Open file',
   'file.openWith': 'Open with',
@@ -118,6 +135,19 @@ export const en = {
   'app.warp': 'Warp',
   'app.kitty': 'kitty',
   'app.terminal': 'Terminal',
+  'settings.nav': 'File link menu',
+  'settings.iconStyle.title': 'Icon style',
+  'settings.iconStyle.desc': 'The artwork a path chip draws for its file.',
+  'settings.iconStyle.dsh': 'DSH color',
+  'settings.iconStyle.mono': 'Monochrome',
+  'settings.iconStyle.none': 'No icon',
+  'settings.shortNames.title': 'Show file names only',
+  'settings.shortNames.desc': 'A path chip shows the file name, with the full path on hover; off shows the full path.',
+  'settings.toolBodies.title': 'Tool parameters and output',
+  'settings.toolBodies.desc': 'Only a tool call’s description line is chipped by default; on also chips the paths in its command line, terminal output, and file body.',
+  'settings.preview.title': 'Preview',
+  'settings.failed': 'The setting was not saved. Try again.',
+  'settings.readOnly': 'This deployment does not accept changes to these settings.',
 } satisfies Record<FileLinkMenuKey, string>
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

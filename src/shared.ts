@@ -60,6 +60,9 @@ export type CapsPlatform = 'darwin' | 'win32' | 'linux' | 'other'
 /** File-manager flavor reported by the Host, or null when it has none. */
 export type CapsFileManager = 'finder' | 'explorer' | 'directory' | null
 
+/** Where a chip's file glyph comes from; the three values of the `iconStyle` setting. */
+export type IconStyle = 'dsh' | 'mono' | 'none'
+
 /** Capability payload the browser composes its menu from. */
 export interface CapsPayload {
   readonly platform: CapsPlatform
@@ -74,6 +77,13 @@ export interface CapsPayload {
   readonly saveAs: boolean
   /** Whether the Host can fetch a remote URL and stream it as a download. */
   readonly saveLink: boolean
+  /**
+   * The id this plugin's entry was inserted under in the profile, which is the
+   * namespace its settings form is stored under. Absent when no Loader is
+   * composed or the plugin was mounted outside any entry; the browser then
+   * addresses its built-in namespace.
+   */
+  readonly settingsNamespace?: string
 }
 
 /** Launch request shared by open, reveal, and open-with. */

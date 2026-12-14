@@ -6,9 +6,12 @@
  * any of them renders, so the enhancement layer reads the same DOM anchors the
  * menu reads and rewrites the chip in place:
  *
- * - tool call argument: the path button inside a `[data-tool]` card. Its class
- *   local name is `fileLink` under a build-hashed prefix, and the shell puts a
- *   relativized path there as the button's own text, with no `title`.
+ * - tool call argument: the path button inside a `[data-tool]` card, which
+ *   prints a relativized path as its own text, with no `title`. The shell draws
+ *   a single file as a `fileLink` button and one file of a multi-file patch as
+ *   a `fileTargetLink` button, both under a build-hashed class prefix;
+ *   `dsh-style-plus` substitutes its own `dsh-claude-file-link` button, which
+ *   keeps the path in a span of its own.
  * - inline path mention: `code > button[title]` with an accessible label —
  *   what the markdown renderer builds for a token the mention vocabulary
  *   resolved. `title` is the full path and the text is the authored token.
@@ -25,6 +28,7 @@
  * Recognition is narrow on purpose — a chip this module does not recognize
  * keeps the shell's own rendering exactly.
  */
+import type { IconStyle } from '../shared.ts'
 import { FULL_PATH_ATTR, chipTextOf, isPasteName, looksLikePath, pathCandidateOf, referencePathOf } from './surfaces.ts'
 
 /** Ids the code artwork bakes into its gradients and clip paths. */
@@ -39,15 +43,31 @@ const ICON_ID_TOKEN = /dsh-code-icon-[A-Za-z0-9]+/gu
  * several ids onto one shared value would leave part of the artwork pointing at
  * a gradient that no longer exists.
  * @param markup - the cached markup for one file type.
- * @param instance - this instance's number, unique across the page.
+ * @param instance - what marks this copy: a number for a stamped chip, a
+ *   letter-prefixed token for a surface that renders the markup itself.
  * @returns the markup with every embedded id scoped to the instance.
  */
-export function scopeIconIds(markup: string, instance: number): string {
+export function scopeIconIds(markup: string, instance: string | number): string {
   return markup.replace(ICON_ID_TOKEN, id => `${id}-flm${String(instance)}`)
 }
 
-/** Which surface a recognized chip belongs to. */
+/**
+ * Which surface a recognized chip belongs to.
+ *
+ * `tool` covers every path button a tool card's description line draws, whoever
+ * drew it: the shell's own single-file and per-file links, and the one a style
+ * plugin substitutes. All three print the path as text and carry no `title`.
+ */
 export type ChipShape = 'tool' | 'mention' | 'reference' | 'produced'
+
+/**
+ * Builds the glyph one chip shows.
+ * @param path - the full path the chip stands for.
+ * @param style - the artwork the `iconStyle` setting asks for.
+ * @param directory - whether the chip names a directory.
+ * @returns the glyph element, or null when that artwork is unavailable.
+ */
+export type GlyphBuilder = (path: string, style: IconStyle, directory: boolean) => Element | null
 
 /** One recognized chip with the facts the enhancer needs. */
 export interface ChipTarget {
@@ -61,6 +81,8 @@ export interface ChipTarget {
    * otherwise from the button's own text.
    */
   readonly path: string
+  /** Whether the chip names a directory, which only a wrapped inline chip declares. */
+  readonly directory: boolean
 }
 
 /** Attribute marking a chip this plugin already re-dressed. */
@@ -98,9 +120,20 @@ export const SHOWN_NAME_ATTR = 'data-flm-shown'
  */
 export const ICON_PATH_ATTR = 'data-flm-icon-for'
 
+/**
+ * Attribute recording the artwork a chip's glyph was drawn in (an `IconStyle`).
+ *
+ * A glyph is rebuilt when the setting moves off the style that drew it, and a
+ * glyph with no recorded style — one a page kept from an earlier version — is
+ * rebuilt once so the record exists.
+ */
+export const ICON_STYLE_ATTR = 'data-flm-icon-style'
+
 /** Every chip shape, as one selector for a scan pass. */
 export const CHIP_SELECTOR = [
   '[data-tool] button[class*="_fileLink"]',
+  '[data-tool] button[class*="_fileTargetLink"]',
+  'button.dsh-claude-file-link',
   '[data-produced-files-row] button[title]',
   'code > button[title]',
   'button[data-ref-chip="file"][title]',
@@ -133,15 +166,26 @@ function hasSeparator(value: string): boolean {
   return value.includes('/') || value.includes('\\')
 }
 
+/** Whether a file path ends in the canonical skill entry name. */
+export function isSkillFile(path: string): boolean {
+  return /(?:^|[/\\])SKILL\.md$/u.test(path)
+}
+
 /**
- * The name a chip displays for a path: its last segment.
+ * The name a chip displays for a path. For a skill entry, use the enclosing
+ * directory when the path supplies a name for it.
  *
  * A path with no separator is already a name. Trailing separators (a directory
  * reference) are dropped so a path that had content never renders empty.
  * @param path - the full path the chip stands for.
- * @returns the final path segment, or the input when it names no segment.
+ * @param directory - whether the chip names a directory.
+ * @returns the display name, or the input when it names no segment.
  */
-export function displayNameOf(path: string): string {
+export function displayNameOf(path: string, directory = false): string {
+  if (!directory && isSkillFile(path)) {
+    const parent = path.split(/[/\\]+/u).at(-2)
+    if (parent && parent !== '.' && parent !== '..' && !/^[a-z]:$/iu.test(parent)) return parent
+  }
   const trimmed = path.replace(/[/\\]+$/u, '')
   if (trimmed === '') return path
   if (!hasSeparator(trimmed)) return trimmed
@@ -209,6 +253,35 @@ function isElement(node: Element | null): node is HTMLElement {
     && typeof candidate.querySelector === 'function'
 }
 
+/** The style plugin's substitute for a tool card's path button. */
+const CLAUDE_FILE_LINK = 'dsh-claude-file-link'
+
+/**
+ * Which surface one element is a chip of, if any.
+ *
+ * A chip the inline layer wrapped (`inline.ts`) is asked about first: it is
+ * dressed with the official chip classes, and a copy that lands inside a
+ * `[data-tool]` card would otherwise be taken for the card's own button. Its
+ * stamp and `title` carry the full path the Host resolved, which is how a
+ * mention is read.
+ * @param element - element a scan pass found under {@link CHIP_SELECTOR}.
+ * @returns the shape, or undefined when this is not one of our chips.
+ */
+function shapeOf(element: HTMLElement): ChipShape | undefined {
+  if (element.dataset.flmInline !== undefined) return 'mention'
+  if (element.closest('[data-tool]') !== null
+    && (classNamed(element, '_fileLink') || classNamed(element, '_fileTargetLink') || element.classList.contains(CLAUDE_FILE_LINK))) {
+    return 'tool'
+  }
+  if (element.closest('[data-produced-files-row]') !== null) return 'produced'
+  if (element.dataset.refChip === 'file') return 'reference'
+  // Inline mentions are the remaining `button[title]` the markdown renderer
+  // builds with a path and an accessible label; every other button keeps its
+  // rendering.
+  if (element.parentElement?.tagName === 'CODE' && element.getAttribute('aria-label') !== null) return 'mention'
+  return undefined
+}
+
 /**
  * Recognize the chip one element is, if any.
  * @param element - element a scan pass found under {@link CHIP_SELECTOR}.
@@ -216,24 +289,10 @@ function isElement(node: Element | null): node is HTMLElement {
  */
 export function recognizeChip(element: Element | null): ChipTarget | undefined {
   if (!isElement(element)) return undefined
-  const shape: ChipShape | undefined = element.closest('[data-tool]') !== null
-    && classNamed(element, '_fileLink')
-    ? 'tool'
-    : element.closest('[data-produced-files-row]') !== null
-      ? 'produced'
-      : element.dataset.refChip === 'file'
-        ? 'reference'
-        // A chip the inline layer wrapped (`inline.ts`) is dressed like a
-        // mention: its stamp and title carry the full path the Host resolved.
-        : element.dataset.flmInline !== undefined
-          ? 'mention'
-          // Inline mentions are the remaining `button[title]` the markdown
-          // renderer builds with a path and an accessible label; every other
-          // button keeps its rendering.
-          : element.parentElement?.tagName === 'CODE' && element.getAttribute('aria-label') !== null
-            ? 'mention'
-            : undefined
+  const shape = shapeOf(element)
   if (shape === undefined) return undefined
   const path = pathOf(element, shape)
-  return path === undefined ? undefined : { element, shape, path }
+  return path === undefined
+    ? undefined
+    : { element, shape, path, directory: element.dataset.flmKind === 'dir' }
 }

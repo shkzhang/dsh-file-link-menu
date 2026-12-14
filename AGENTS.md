@@ -5,9 +5,9 @@
 ## 定位
 
 - **官方外壳不动**：不 disable 任何官方行，不占用任何单例插槽；只往 `conversation.input.overlay`（list 槽）加一个渲染为空的宿主条目，用来持有捕获阶段的 `contextmenu` / `click` 监听、portal 菜单、附件预览，以及路径 chip 的显示层。选这个槽而不是会话头部，是因为会话还没有消息时官方不渲染头部，而那正是输入框里挂着刚粘贴附件的会话。
-- **官方原版 DSH 上可用**：零内核改动，不依赖任何未合并的上游补丁。运行中的 DSH 是 0.1.5-rc.2，依赖版本按它对齐。
+- **官方原版 DSH 上可用**：本地适配目标是官方 DSH 0.2.2-rc.5。通过 `contextMenus` 注册菜单操作，旧外壳使用 portal 菜单。设置页注册到 `settings.section`。
 - 只有在确实没有插槽时，才使用 DOM 锚点做增强；锚点与失效条件集中写在 `src/client/surfaces.ts` 的模块注释里。**锚点失效只允许丢对应界面的菜单或图标，不允许影响会话数据，也不允许拦住官方菜单或改动官方交互**：识别不到就不 `preventDefault`，已被他人 `preventDefault` 过的事件直接放行，渲染不认识的 chip 一律原样保留。
-- 同时适配 `dsh web`（普通浏览器）与 DSH Desktop（Tauri 封装端）；行与文案按宿主能力裁剪，而不是按平台猜。
+- 同时适配 `dsh web` 与 DSH Desktop。菜单项与文案按宿主能力裁剪。
 
 ## 显示层（路径 chip）
 
@@ -20,6 +20,8 @@
 5. **读 chip 文本一律用 `chipTextOf`，绝不用 `textContent`。** `textContent` 会递归读进 `<svg>` 子树，而 DSH 有四份图形用 SVG `<text>` 把字母画出来：`.css` 画 `CSS`、`.env` 画 `.ENV`、`.ini` 画 `INI`、`objective-c`（`.m`/`.mm`）画 `OC`。读到的字符串是「字母 + 路径」，末尾仍是合法扩展名，于是被当成更长的路径写回去——**每趟加一份字母，无上限增长**（0.1.0 的真实缺陷，见 `chipTextOf` 的注释）。判据是 HTML 的通用规则「`<svg>` 里是图形不是文本」，不是「跳过某个图标」，所以新增图标不会重新引入它。
 6. **每一趟都必须收敛**：已经带图标、已缩短、已记录名字的 chip 不再改写，否则观察器会被自己的写入反复唤醒。
 7. **失败退化为官方渲染**：拿不到图标、算不出名字、识别不了的 chip，保持原样，绝不抛错。
+
+两层路径增强都遵守 `toolBodies` 设置，默认只处理工具描述行。工具行与正文的锚点见 `src/client/surfaces.ts`。
 
 改这一层后必须跑 `tests/chips.spec.ts`；其中「glyphs that paint their label as text」一组用带 `<text>` 的图形覆盖第 5 条，新增此类图形时应照着扩展它。
 

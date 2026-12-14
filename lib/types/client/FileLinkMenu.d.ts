@@ -27,15 +27,24 @@ export interface FileLinkMenuInjected {
     readonly previewFile?: (path: string) => void;
     /**
      * Open the shell's shared menu at a viewport point. Present on dsh 0.2.2+,
-     * where every reference menu is one registry; absent on older shells, whose
-     * surface then keeps its own portaled menu.
+     * where every reference menu is one registry; returns `false` (or is absent)
+     * on shells without `contextMenus`, whose surface then opens its own portaled
+     * menu.
      * @param target - the raw target the gesture detected.
      * @param point - viewport coordinates.
+     * @param sessionId - the Session the gesture landed in, for the rows to act in.
+     * @returns `false` when no shared menu service is active to answer the call.
      */
     readonly openMenu?: (target: MenuTarget, point: {
         readonly x: number;
         readonly y: number;
-    }) => void;
+    }, sessionId: string) => boolean | void;
+    /**
+     * Whether the shell's shared `contextMenus` service is currently active.
+     * When active, non-attachment targets wait for the bubble phase so native
+     * `useContextMenu` triggers run first without being shadowed.
+     */
+    readonly hasSharedMenu?: () => boolean;
 }
 /** Composed props of the header contribution. */
 export type FileLinkMenuProps = PropsRuntime<'conversation.session.header.utilities'> & PropsLocale<typeof NS> & InjectFace<FileLinkMenuInjected>;
@@ -44,5 +53,5 @@ export type FileLinkMenuProps = PropsRuntime<'conversation.session.header.utilit
  * @param props - Session identity, the action controller, and the locale seat.
  * @returns the portaled menu, plus a transient toast for action feedback.
  */
-export declare function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, openMenu, t }: FileLinkMenuProps): import("react").JSX.Element;
+export declare function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, openMenu, hasSharedMenu, t }: FileLinkMenuProps): import("react").JSX.Element;
 //# sourceMappingURL=FileLinkMenu.d.ts.map

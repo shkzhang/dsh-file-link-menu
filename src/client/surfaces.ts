@@ -22,7 +22,18 @@
  *   attachment store and a click previews it like a card;
  * - tool call argument: the path button inside a `[data-tool]` card, which
  *   prints the path as its own text and carries no `title` (read, write, and
- *   image reads all render it that way);
+ *   image reads all render it that way). A single file is the official
+ *   `.fileLink` button or the `.dsh-claude-file-link` button `dsh-style-plus`
+ *   substitutes for it; one file of a multi-file patch is the official
+ *   `.fileTargetLink` button;
+ * - the conversation a node sits in: `[data-conversation-session]`, the root
+ *   the shell wraps every mounted conversation in, carrying its Session id. It
+ *   is how a gesture on the page names the Session to act in, instead of the
+ *   one that was on screen when a contribution mounted;
+ * - a tool call's body (its parameters and output): the elements a card
+ *   mounts it in — a body wrapper, a terminal block, a styled file row's body
+ *   — and, for a card that owns an expanding row, what sits under its root
+ *   outside that row (see `inToolBody`);
  * - attached file: the card the shell draws for one attachment, in the
  *   transcript (`[data-message-attachments]`) and on the composer rail (the
  *   `role="group"` rail whose items hold the card), both carrying the
@@ -530,4 +541,111 @@ export function linkedFileOf(authored: string): { path: string; line?: number } 
   const fragmentNumber = fragmentLine === undefined ? undefined : Number.parseInt(fragmentLine, 10)
   const line = fragmentNumber ?? found.line
   return { path: found.path, ...(line === undefined ? {} : { line }) }
+}
+
+/**
+ * The element a node stands for: itself when it is one, otherwise its parent.
+ * @param node - element or text node.
+ * @returns the element, or null when the node has none.
+ */
+function elementOf(node: Node | null | undefined): Element | null {
+  if (node === null || node === undefined) return null
+  return node.nodeType === ELEMENT_NODE ? node as Element : node.parentElement
+}
+
+/** Every mounted conversation root; the value is the conversation's Session id. */
+const CONVERSATION_SESSION = '[data-conversation-session]'
+
+/**
+ * The Session of the conversation a node sits in.
+ *
+ * The shell mounts more than one conversation at a time (the main chat and a
+ * side conversation, or the previous Session while the next one mounts), and a
+ * Session captured when a contribution was injected describes whichever of them
+ * mounted last. The root is read per gesture instead, so a click resolves its
+ * paths against the Session the user is actually looking at.
+ * @param node - the node a gesture landed on.
+ * @returns the Session id, or undefined outside every conversation.
+ */
+export function sessionOf(node: Node | null | undefined): string | undefined {
+  const conversation = elementOf(node)?.closest(CONVERSATION_SESSION)
+  const id = conversation?.getAttribute('data-conversation-session') ?? undefined
+  return id === undefined || id === '' ? undefined : id
+}
+
+/** Elements a tool card mounts its parameter and output body inside. */
+const TOOL_BODY = '.dsh-claude-file-body, [class*="_bodyWrap"], [data-terminal], [data-body]'
+
+/** A tool card's root: the official row, the terminal card, and a styled file row. */
+const TOOL_CARD = '[data-tool], [data-sample]'
+
+/** The layout slot the shell mounts one tool call in. */
+const TOOL_CALL = '[data-slot="tool.call.toolview"], [data-chat-call-id]'
+
+/**
+ * Whether a node sits in a tool call's body — its parameters and output — as
+ * opposed to the description line the card collapses to.
+ *
+ * A card mounts its body in one of two places, and each is recognized by what
+ * it is rather than by where it is not:
+ *
+ * - beside the description row, inside an element that names itself a body:
+ *   the official body wrapper, a terminal block, a styled file row's body.
+ *   That is the positive evidence, and it is what a body always carries.
+ * - or, for a disclosure card whose body wrapper carries no such name,
+ *   anywhere under the card root outside the row — but only once the card is
+ *   known to be a disclosure, which is read off the card itself (it owns an
+ *   expanding row). A card with no row has no body to speak of, and nothing
+ *   under it is ever taken for one.
+ *
+ * The description line is inside the element that expands the card
+ * (`[aria-expanded]`), so reaching that element settles the question. A body
+ * element alone is not enough for a card that mounts its body beside the card
+ * root (a terminal card): the walk must then still reach a tool call, so
+ * prose in a container that happens to share such a class is never taken for
+ * a tool body.
+ * @param node - the node a scan or a gesture is looking at.
+ * @returns true when the node belongs to a tool call's body.
+ */
+export function inToolBody(node: Node | null | undefined): boolean {
+  let body = false
+  for (let element = elementOf(node); element !== null; element = element.parentElement) {
+    if (element.matches(TOOL_BODY)) body = true
+    if (element.hasAttribute('aria-expanded')) return false
+    if (element.matches(TOOL_CARD)) return body || element.querySelector('[aria-expanded]') !== null
+    if (element.matches(TOOL_CALL)) return body
+  }
+  return false
+}
+
+/** What the menu anchor code reads off a pointer or keyboard gesture. */
+export interface GesturePoint {
+  readonly clientX: number
+  readonly clientY: number
+  readonly target: EventTarget | null
+}
+
+/** The controls a file or link gesture names, nearest first. */
+const GESTURE_ANCHOR = 'button, a, [role="button"]'
+
+/**
+ * The viewport point a gesture opens the menu at.
+ *
+ * A pointer gesture carries its own position. One with no position — the
+ * keyboard's context-menu key, or an event a script synthesized — reports
+ * `(0, 0)`, which is a coordinate like any other and would park the menu in the
+ * viewport's top-left corner, far from whatever was aimed at. The shell's own
+ * menu trigger treats that pair as "no position" and falls back to the bottom
+ * left of the control the gesture named; this does the same, so both menus
+ * answer a keyboard gesture alike.
+ * @param event - the `contextmenu` event.
+ * @returns the viewport point to anchor the menu at.
+ */
+export function menuPointOf(event: GesturePoint): { readonly x: number; readonly y: number } {
+  if (event.clientX !== 0 || event.clientY !== 0) return { x: event.clientX, y: event.clientY }
+  const element = elementOf(event.target as Node | null)
+  const anchor = element?.closest(GESTURE_ANCHOR) ?? element
+  const rect = anchor?.getBoundingClientRect()
+  if (rect === undefined || (rect.width === 0 && rect.height === 0)) return { x: 0, y: 0 }
+  return { x: rect.left, y: rect.bottom }
 }

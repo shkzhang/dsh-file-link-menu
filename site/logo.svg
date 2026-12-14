@@ -1,0 +1,64 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>DSH File Link Menu</title>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="72" fill="#0B1020"/>
+
+  <!-- Left tile: File Chip & Document -->
+  <rect x="68" y="84" width="182" height="190" rx="38" fill="url(#flm_left_grad)"/>
+
+  <!-- Right tile: External Link -->
+  <rect x="262" y="84" width="182" height="190" rx="38" fill="url(#flm_right_grad)"/>
+
+  <!-- Bottom center overlapping tile: Context Menu Card -->
+  <rect x="166" y="240" width="180" height="176" rx="36" fill="#EEF2FF" stroke="#161E31" stroke-width="11"/>
+
+  <!-- Left glyph: crisp document with folded corner & lines -->
+  <path d="M126 128C126 121.373 131.373 116 138 116H168L194 142V222C194 228.627 188.627 234 182 234H138C131.373 234 126 228.627 126 222V128Z" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M168 116V142H194" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="142" y="168" width="36" height="11" rx="5.5" fill="#FFFFFF"/>
+  <rect x="142" y="191" width="26" height="11" rx="5.5" fill="#FFFFFF" fill-opacity="0.78"/>
+
+  <!-- Right glyph: crisp diagonal link chain -->
+  <g stroke="#FFFFFF" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M342 152L356 138C367.598 126.402 386.402 126.402 398 138C409.598 149.598 409.598 168.402 398 180L382 196"/>
+    <path d="M364 206L350 220C338.402 231.598 319.598 231.598 308 220C296.402 208.402 296.402 189.598 308 178L324 162"/>
+    <path d="M334 198L372 160"/>
+  </g>
+
+  <!-- Bottom center glyph: miniature context menu rows + highlight bar + pointer dot -->
+  <rect x="200" y="276" width="112" height="26" rx="9" fill="url(#flm_row_grad)"/>
+  <circle cx="217" cy="289" r="5" fill="#FFFFFF"/>
+  <rect x="230" y="284" width="64" height="10" rx="5" fill="#FFFFFF"/>
+
+  <circle cx="217" cy="326" r="5" fill="#6366F1" fill-opacity="0.75"/>
+  <rect x="230" y="321" width="76" height="10" rx="5" fill="#334155" fill-opacity="0.72"/>
+
+  <line x1="202" y1="346" x2="310" y2="346" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
+
+  <circle cx="217" cy="368" r="5" fill="#10B981"/>
+  <rect x="230" y="363" width="58" height="10" rx="5" fill="#334155" fill-opacity="0.72"/>
+
+  <!-- Subtle bottom tile depth -->
+  <rect x="166" y="240" width="180" height="176" rx="36" fill="url(#flm_shadow)" opacity="0.1"/>
+
+  <defs>
+    <linearGradient id="flm_left_grad" x1="68" y1="84" x2="250" y2="274" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6FA0FF"/>
+      <stop offset="1" stop-color="#4F6EF7"/>
+    </linearGradient>
+    <linearGradient id="flm_right_grad" x1="262" y1="84" x2="444" y2="274" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#34D399"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="flm_row_grad" x1="200" y1="276" x2="312" y2="302" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#6366F1"/>
+    </linearGradient>
+    <radialGradient id="flm_shadow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse"
+      gradientTransform="translate(256 328) rotate(90) scale(100)">
+      <stop stop-color="#000000"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+</svg>

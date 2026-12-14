@@ -7,14 +7,15 @@
  * pointer. Every other context menu keeps the shell's own behavior, so the
  * deliverable cards' own menu and the desktop wrapper's menus stay intact.
  */
-import { Component, useCallback, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Menu, Toast, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { CapsPayload } from '../shared.ts'
 import { MenuActionError, type FileLinkMenuController } from './controller.ts'
 import { NS, type FileLinkMenuKey } from './locales.ts'
-import { attachmentTargetOf, detectTarget, type MenuTarget } from './surfaces.ts'
+import { attachmentTargetOf, detectTarget, menuPointOf, sessionOf, type MenuTarget } from './surfaces.ts'
 
 /** Business face injected into the composer's overlay contribution. */
 export interface FileLinkMenuInjected {
@@ -41,12 +42,21 @@ export interface FileLinkMenuInjected {
   readonly previewFile?: (path: string) => void
   /**
    * Open the shell's shared menu at a viewport point. Present on dsh 0.2.2+,
-   * where every reference menu is one registry; absent on older shells, whose
-   * surface then keeps its own portaled menu.
+   * where every reference menu is one registry; returns `false` (or is absent)
+   * on shells without `contextMenus`, whose surface then opens its own portaled
+   * menu.
    * @param target - the raw target the gesture detected.
    * @param point - viewport coordinates.
+   * @param sessionId - the Session the gesture landed in, for the rows to act in.
+   * @returns `false` when no shared menu service is active to answer the call.
    */
-  readonly openMenu?: (target: MenuTarget, point: { readonly x: number; readonly y: number }) => void
+  readonly openMenu?: (target: MenuTarget, point: { readonly x: number; readonly y: number }, sessionId: string) => boolean | void
+  /**
+   * Whether the shell's shared `contextMenus` service is currently active.
+   * When active, non-attachment targets wait for the bubble phase so native
+   * `useContextMenu` triggers run first without being shadowed.
+   */
+  readonly hasSharedMenu?: () => boolean
 }
 
 /** Composed props of the header contribution. */
@@ -174,9 +184,24 @@ class MenuBoundary extends Component<{ readonly children: ReactNode }, { readonl
 
 /** Where the menu is anchored for one open. */
 interface MenuState {
+  readonly occurrence: number
   readonly target: MenuTarget
+  readonly point: { readonly x: number; readonly y: number }
   readonly rect: DOMRect
+  /** The Session the gesture landed in, which the rows act in. */
+  readonly sessionId: string
 }
+
+/**
+ * Gestures this plugin has already answered.
+ *
+ * One surface mounts per conversation, and every one of them listens on the
+ * document. With two conversations on screen a single right-click would
+ * otherwise be answered twice — and the shared menu treats a repeat on the same
+ * target as a request to close, so the second answer put back what the first
+ * opened. The first surface to recognize a target claims the gesture.
+ */
+const claimed = new WeakSet<Event>()
 
 /** The targets a file row can act on: a known path, or a name the Host resolves. */
 type FileActionTarget = Extract<MenuTarget, { kind: 'file' } | { kind: 'attachment' }>
@@ -186,10 +211,11 @@ type FileActionTarget = Extract<MenuTarget, { kind: 'file' } | { kind: 'attachme
  * @param props - Session identity, the action controller, and the locale seat.
  * @returns the portaled menu, plus a transient toast for action feedback.
  */
-export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, openMenu, t }: FileLinkMenuProps) {
+export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, previewFile, openMenu, hasSharedMenu, t }: FileLinkMenuProps) {
   const [state, setState] = useState<MenuState | null>(null)
   const [caps, setCaps] = useState<CapsPayload | null>(controller.known)
   const [toast, setToast] = useState<string | null>(null)
+  const occurrenceRef = useRef(0)
 
   useEffect(() => {
     let live = true
@@ -198,22 +224,64 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
   }, [controller])
 
   useEffect(() => {
-    const onContextMenu = (event: MouseEvent): void => {
-      if (event.defaultPrevented || event.button !== 2) return
+    const answer = (event: MouseEvent, target: MenuTarget): void => {
+      claimed.add(event)
+      event.preventDefault()
+      event.stopPropagation()
+      // The Session is the one the gesture landed in. The one this surface was
+      // injected with describes whichever conversation mounted last, and with
+      // a side conversation open that is not necessarily the one on screen.
+      const session = sessionOf(event.target as Node | null) ?? sessionId
+      const point = menuPointOf(event)
+      if (openMenu !== undefined && openMenu(target, point, session) !== false) {
+        return
+      }
+      occurrenceRef.current += 1
+      setState({
+        occurrence: occurrenceRef.current,
+        target,
+        point,
+        rect: new DOMRect(point.x, point.y, 0, 0),
+        sessionId: session,
+      })
+    }
+
+    const onCapture = (event: MouseEvent): void => {
+      if (event.defaultPrevented || event.button !== 2 || claimed.has(event)) return
+      const sharedActive = hasSharedMenu !== undefined ? hasSharedMenu() : openMenu !== undefined
+      if (sharedActive) {
+        // Pasted `@paster-...` chips carry `data-ref-chip="file"`, so the shell's
+        // built-in FileReference handler would classify them as workspace files
+        // rather than attachments. Claim attachments in capture phase first;
+        // every other target waits for bubble phase so native `useContextMenu`
+        // triggers run cleanly and preserve their own target metadata.
+        const attachment = attachmentTargetOf(event.target as Element | null)
+        if (attachment !== undefined) answer(event, attachment)
+        return
+      }
       const selection = globalThis.getSelection?.()?.toString() ?? ''
       const target = detectTarget(event.target as Element | null, selection)
       if (target === undefined) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (openMenu !== undefined) {
-        openMenu(target, { x: event.clientX, y: event.clientY })
-        return
-      }
-      setState({ target, rect: new DOMRect(event.clientX, event.clientY, 0, 0) })
+      answer(event, target)
     }
-    document.addEventListener('contextmenu', onContextMenu, true)
-    return () => { document.removeEventListener('contextmenu', onContextMenu, true) }
-  }, [openMenu])
+
+    const onBubble = (event: MouseEvent): void => {
+      if (event.defaultPrevented || event.button !== 2 || claimed.has(event)) return
+      const sharedActive = hasSharedMenu !== undefined ? hasSharedMenu() : openMenu !== undefined
+      if (!sharedActive) return
+      const selection = globalThis.getSelection?.()?.toString() ?? ''
+      const target = detectTarget(event.target as Element | null, selection)
+      if (target === undefined) return
+      answer(event, target)
+    }
+
+    document.addEventListener('contextmenu', onCapture, true)
+    document.addEventListener('contextmenu', onBubble, false)
+    return () => {
+      document.removeEventListener('contextmenu', onCapture, true)
+      document.removeEventListener('contextmenu', onBubble, false)
+    }
+  }, [openMenu, hasSharedMenu, sessionId])
 
   const items = useMemo(
     () => state === null ? [] : menuItems(state.target, caps, t, previewFile !== undefined),
@@ -255,8 +323,9 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
    * workspace. A composition without that Sidebar falls back to the Host's own
    * opener, which shows the same file the menu's first row does.
    * @param path - absolute path of the file to show.
+   * @param session - the Session the click landed in.
    */
-  const showAttachment = useCallback((path: string): void => {
+  const showAttachment = useCallback((path: string, session: string): void => {
     if (previewFile !== undefined) {
       try {
         previewFile(path)
@@ -267,12 +336,12 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
         console.warn('[dsh-file-link-menu] sidebar preview refused the file; opening it with the Host', error)
       }
     }
-    void controller.open(sessionId, path).catch((error: unknown) => { fail('attachment.preview', error) })
-  }, [previewFile, controller, sessionId, fail])
+    void controller.open(session, path).catch((error: unknown) => { fail('attachment.preview', error) })
+  }, [previewFile, controller, fail])
 
   useEffect(() => {
     const onClick = (event: MouseEvent): void => {
-      if (event.defaultPrevented || event.button !== 0) return
+      if (event.defaultPrevented || event.button !== 0 || claimed.has(event)) return
       const node = event.target as Element | null
       const target = attachmentTargetOf(node)
       if (target?.kind !== 'attachment') return
@@ -282,16 +351,18 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
       // that one is exactly what this claims.
       const pressed = node?.closest('button')
       if (pressed != null && pressed.getAttribute('data-ref-chip') === null) return
+      claimed.add(event)
       event.preventDefault()
       event.stopPropagation()
+      const session = sessionOf(node) ?? sessionId
       void controller.attachmentPath(target.name).then(
-        (found) => { showAttachment(found.path) },
+        (found) => { showAttachment(found.path, session) },
         (error: unknown) => { fail('attachment.preview', error) },
       )
     }
     document.addEventListener('click', onClick, true)
     return () => { document.removeEventListener('click', onClick, true) }
-  }, [controller, showAttachment, fail])
+  }, [controller, showAttachment, fail, sessionId])
 
   /**
    * Ask the Host where to write, then run the save.
@@ -320,6 +391,9 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
   const run = useCallback((id: string): void => {
     if (state === null) return
     const { target } = state
+    // The rows act in the Session the menu was opened for, not the one this
+    // surface was injected with.
+    const sessionId = state.sessionId
     setState(null)
     // Launching an application has no text result to report; copying and
     // downloading do, so only those rows ask for a toast.
@@ -384,23 +458,36 @@ export function FileLinkMenuSurface({ sessionId, controller, pickDirectory, prev
     } catch (error: unknown) { // a synchronous throw must not leave the menu half-applied
       setToast(t(errorKey(error instanceof MenuActionError ? error.code : 'generic')))
     }
-  }, [state, controller, sessionId, saveTo, pathOf, previewFile, fail, t])
+  }, [state, controller, saveTo, pathOf, previewFile, fail, t])
 
-  return (
-    <>
-      <MenuBoundary>
+  const menuNode = (
+    <MenuBoundary>
       <Menu
+        key={state?.occurrence ?? 0}
         open={state !== null}
-        anchor={<span data-dsh-file-link-menu-anchor hidden />}
+        anchor={state === null ? <span data-dsh-file-link-menu-anchor hidden /> : null}
         items={items}
         onSelect={run}
         onClose={close}
         portal
+        contextual
         selection="fill"
         autoFocus
+        anchorPoint={state?.point}
         getAnchorRect={anchorRect}
       />
-      </MenuBoundary>
+    </MenuBoundary>
+  )
+  // Portal an open fallback menu into `document.body` so DSH 0.2.2+'s
+  // `position: fixed` anchor span cannot be offset by any transformed or
+  // contained ancestor around `conversation.input.overlay`.
+  const renderedMenu = state !== null && typeof document !== 'undefined' && document.body !== null
+    ? createPortal(menuNode, document.body)
+    : menuNode
+
+  return (
+    <>
+      {renderedMenu}
       {toast !== null && <Toast text={toast} onDone={() => { setToast(null) }} />}
     </>
   )

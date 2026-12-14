@@ -17,7 +17,7 @@
    `1em` rides the chip's own font size, which each surface sets for itself (a
    row's path link, an inline mention's code size). The offset seats its optical
    center on the text's baseline for the surfaces that lay a chip out as inline
-   flow; a chip whose own rule is flex centers it through `align-items` and
+   flow; a chip whose own rule is flex centers it through `align-self` and
    ignores this. */
 [data-flm-icon] {
   flex: none;
@@ -36,4 +36,24 @@
 /* An inline-flex chip already separates its children with `gap`. */
 [data-produced-files-row] [data-flm-icon] {
   margin-right: 0;
+}
+
+/* A chip the shell lays out as flex, with a glyph in it.
+   The glyph is a picture: it has no text baseline, so a chip that centers its
+   children reports the glyph's bottom edge as its own baseline, and the line
+   seats the whole chip that much higher than the text beside it — the raised,
+   misaligned look a centered chip with an icon has. Aligning the children on
+   the baseline makes the chip report its text's baseline instead. The pair of
+   attributes is what outranks the shell's own single-class `align-items` rule
+   wherever the two stylesheets land in the document. */
+[data-flm-enhanced][data-flm-icon-for],
+[data-flm-inline][data-flm-icon-for] {
+  align-items: baseline;
+}
+
+/* The glyph takes no part in that alignment: centered on its own, it keeps its
+   middle on the line's. */
+[data-flm-enhanced] > [data-flm-icon],
+[data-flm-inline] > [data-flm-icon] {
+  align-self: center;
 }

@@ -1,3 +1,8 @@
+# The official @deepseek-ai/dsh-* peers are supplied by the running shell, never
+# installed for development: their prerelease-only version lines are not
+# resolvable by the package manager's own semver rules, so auto-install would
+# fail the install instead of skipping an optional peer.
+autoInstallPeers: false
 allowBuilds:
   esbuild: set this to true or false
 onlyBuiltDependencies:

@@ -70,4 +70,18 @@ export declare const URL_TARGET = "url";
 export declare const ATTACHMENT_TARGET = "dsh-file-link-menu/attachment";
 /** Read one optional client service without failing the row when it is absent. */
 export declare function optionalService<T>(ctx: object, key: string): T | undefined;
+/**
+ * Subscribe to one optional Cordis service whenever it becomes active.
+ *
+ * A plugin whose own `inject` list names only `['slots', 'locale']` can apply
+ * before later services (`contextMenus`, `configForms`) are provided. Reading
+ * `ctx.get(key)` once in `apply` misses any service that starts later, whereas
+ * `ctx.inject([key], ...)` fires immediately when the service is already live,
+ * waits when it arrives later, and disposes the child scope on unload. Minimal
+ * test contexts without `inject` fall back to a one-shot `optionalService` read.
+ * @param ctx - plugin context.
+ * @param key - optional service name.
+ * @param attach - called with the scoped context and live service instance.
+ */
+export declare function whenService<C extends object, T>(ctx: C, key: string, attach: (child: C, service: T) => void): void;
 //# sourceMappingURL=context-menu.d.ts.map

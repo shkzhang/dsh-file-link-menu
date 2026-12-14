@@ -1,0 +1,65 @@
+name: Deploy project site
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/**'
+      - 'assets/file-link-menu-color.svg'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Stage only public site files
+        run: |
+          cmp assets/file-link-menu-color.svg site/logo.svg
+          mkdir _site
+          cp -R site/. _site/
+          python3 - <<'PY'
+          import os
+          from html import escape
+          from pathlib import Path
+          from urllib.parse import quote
+
+          repo = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+          ref = quote(os.environ['GITHUB_REF_NAME'], safe='')
+          marker = '<!-- repository-links -->'
+          for name, guide, label in [('index.html', 'README.zh.md', '完整参考'), ('en.html', 'README.md', 'Full reference')]:
+              page = Path('_site', name)
+              text = page.read_text(encoding='utf-8')
+              if text.count(marker) != 1:
+                  raise SystemExit(f'{page}: expected exactly one repository-link marker')
+              links = f'<a href="{escape(repo)}">GitHub ↗</a><a href="{escape(repo)}/blob/{ref}/docs/{guide}">{label} ↗</a>'
+              page.write_text(text.replace(marker, links), encoding='utf-8')
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: stage
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,7 +1,7 @@
 {
   "name": "dsh-file-link-menu",
-  "version": "0.1.1",
-  "description": "Right-click menus for files and links in the DSH Web UI, plus file-type glyphs and short names on conversation path chips",
+  "version": "0.2.0",
+  "description": "Right-click menus for files and links in the DSH Web UI, file-type glyphs and short names on conversation path chips, and a settings page for both",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -25,17 +25,19 @@
     "lib/types/**/*.d.ts.map",
     "cordis.patch.yml",
     "README.md",
-    "README.zh.md",
+    "README.en.md",
+    "docs/*.md",
     "AGENTS.md",
     "LICENSE",
     "assets/*.png",
+    "assets/*.svg",
     "screenshots.json"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/shkzhang/dsh-file-link-menu.git"
   },
-  "homepage": "https://github.com/shkzhang/dsh-file-link-menu#readme",
+  "homepage": "https://shkzhang.github.io/dsh-file-link-menu/",
   "bugs": {
     "url": "https://github.com/shkzhang/dsh-file-link-menu/issues"
   },
@@ -47,7 +49,8 @@
     "prepublishOnly": "node scripts/build.mjs",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check": "pnpm run typecheck && pnpm run test && pnpm run build"
+    "check": "pnpm run typecheck && pnpm run test && pnpm run build",
+    "release": "node scripts/release.mjs"
   },
   "dsh": {
     "bundle": {
@@ -59,6 +62,7 @@
         "@deepseek-ai/dsh-client-ui-context-menu",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
@@ -69,27 +73,33 @@
     "context-menu",
     "files",
     "links",
-    "file-icons"
+    "file-icons",
+    "settings",
+    "icon-style"
   ],
   "license": "MIT",
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.2",
+    "@deepseek-ai/dsh-client-ui-context-menu": ">=0.1.5-rc.1 <0.1.6 || >=0.1.6-alpha.1 <0.2.0-0 || ^0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-conversation": ">=0.1.5-rc.1 <0.1.6 || >=0.1.6-alpha.1 <0.2.0-0 || ^0.2.0-rc.2",
     "@deepseek-ai/dsh-client-ui-primitives": ">=0.1.5-rc.1 <0.1.6 || >=0.1.6-alpha.1 <0.2.0-0 || ^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": ">=0.1.5-rc.1 <0.1.6 || >=0.1.6-alpha.1 <0.2.0-0 || ^0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-context-menu": ">=0.1.5-rc.1 <0.1.6 || >=0.1.6-alpha.1 <0.2.0-0 || ^0.2.0-rc.2"
+    "@deepseek-ai/dsh-client-ui-settings": ">=0.1.5-rc.1 <0.1.6 || >=0.1.6-alpha.1 <0.2.0-0 || ^0.2.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.1.5-rc.1 <0.1.6 || >=0.1.6-alpha.1 <0.2.0-0 || ^0.2.0-rc.2"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-client-ui-context-menu": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-client-ui-conversation": {
       "optional": true
     },
     "@deepseek-ai/dsh-client-ui-primitives": {
       "optional": true
     },
-    "@deepseek-ai/dsh-client-ui-slots": {
+    "@deepseek-ai/dsh-client-ui-settings": {
       "optional": true
     },
-    "@deepseek-ai/dsh-client-ui-context-menu": {
+    "@deepseek-ai/dsh-client-ui-slots": {
       "optional": true
     }
   },
@@ -116,5 +126,8 @@
     "onlyBuiltDependencies": [
       "esbuild"
     ]
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.5"
   }
 }

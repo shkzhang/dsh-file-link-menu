@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080a10">
+  <meta name="description" content="为 DeepSeek Harness 补齐文件、链接与附件右键菜单，并将对话中的路径 chip 美化为文件类型图标 + 短文件名，内置设置中心实时预览。">
+  <meta property="og:title" content="DSH File Link Menu — 右键即达，文件与链接尽在掌控。">
+  <meta property="og:description" content="在 DeepSeek Harness 中右键直达 VS Code、多编辑器打开方式与链接另存为，并把路径芯片升级为清晰的文件类型图标与短名。">
+  <meta property="og:image" content="./media/menu-file.png">
+  <title>DSH File Link Menu — 右键即达，文件与链接尽在掌控。</title>
+  <link rel="icon" href="./logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./showcase.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="./index.html">
+        <img src="./logo.svg" width="30" height="30" alt="">
+        <span>DSH File Link Menu</span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#features">核心特色</a>
+        <a href="#demo">界面展示</a>
+        <a href="#spotlight">细节聚焦</a>
+        <a href="#setup">极简上手</a>
+      </nav>
+      <div class="topbar-actions">
+        <a class="topbar-star" href="https://github.com/shkzhang/dsh-file-link-menu" target="_blank" rel="noopener" aria-label="在 GitHub 上点亮 Star">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.3l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.4z"/></svg>
+          <span>Star</span>
+        </a>
+        <a class="lang-btn" href="./en.html" lang="en">English</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero shell">
+      <div class="pill"><span class="pill-dot" aria-hidden="true"></span>DeepSeek Harness 插件 · 右键菜单增强 &amp; 路径芯片美化</div>
+      <h1>右键即达，<br><span class="grad">文件与链接尽在掌控。</span></h1>
+      <p class="hero-lead">深度融入 DeepSeek Harness 0.2.2 共享菜单：支持 VS Code 行号直达、多编辑器打开方式、链接另存为与粘贴附件一键预览，并把冗长路径芯片升级为清晰的文件类型图标 + 短文件名。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#setup">极简上手</a>
+        <a class="btn btn-ghost" href="#demo">浏览真机效果</a>
+      </div>
+
+      <!-- Interactive Stage Showcase Tabs -->
+      <div class="stage-wrap" id="demo">
+        <div class="stage-tabs" role="tablist" aria-label="真机界面展示">
+          <button type="button" class="stage-tab" role="tab" aria-selected="true" aria-controls="panel-file-menu" data-caption="文件右键菜单：紧贴指针位置弹出，支持默认应用打开、在 VS Code 中打开（直达行号）、已探测编辑器打开方式、另存为、复制路径与在访达中显示。">文件右键菜单</button>
+          <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="panel-link-menu" data-caption="链接右键菜单：支持在侧边栏/新标签页打开、在外部浏览器打开、复制链接与带 SSRF 安全校验的「链接另存为…」。">链接右键菜单</button>
+          <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="panel-tool-rows" data-caption="工具描述行路径芯片：读取、编辑、写入行自动显示文件类型图标与短文件名，兼容官方与 dsh-style-plus，悬停仍保留完整路径。">工具行路径芯片</button>
+          <button type="button" class="stage-tab" role="tab" aria-selected="false" aria-controls="panel-produced" data-caption="产物文件列表：复用 DSH 原生 FileTypeIcon 图形资源，清晰呈现各类文件图标，自动跟随外壳未来新增分类。">产物文件列表</button>
+        </div>
+
+        <div class="window-frame">
+          <div class="window-bar">
+            <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>DeepSeek Harness Desktop · DSH File Link Menu</span>
+            <span>contextMenus</span>
+          </div>
+          <div class="window-body">
+            <div class="stage-panel" id="panel-file-menu" role="tabpanel">
+              <img src="./media/menu-file.png" alt="文件右键菜单真机截图" data-zoomable>
+            </div>
+            <div class="stage-panel" id="panel-link-menu" role="tabpanel" hidden>
+              <img src="./media/menu-link.png" alt="链接右键菜单真机截图" data-zoomable loading="lazy">
+            </div>
+            <div class="stage-panel" id="panel-tool-rows" role="tabpanel" hidden>
+              <img src="./media/tool-rows.png" alt="工具行路径芯片真机截图" data-zoomable loading="lazy">
+            </div>
+            <div class="stage-panel" id="panel-produced" role="tabpanel" hidden>
+              <img src="./media/produced-files.png" alt="产物文件列表真机截图" data-zoomable loading="lazy">
+            </div>
+          </div>
+        </div>
+        <p class="stage-caption" id="stage-caption">文件右键菜单：紧贴指针位置弹出，支持默认应用打开、在 VS Code 中打开（直达行号）、已探测编辑器打开方式、另存为、复制路径与在访达中显示。</p>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="shell">
+        <div class="section-head center">
+          <p class="eyebrow">四大核心特色</p>
+          <h2>轻量无侵入，把高频细节做到极致。</h2>
+          <p class="section-sub">不改一行宿主源码，所有能力通过标准 Cordis 服务与 Slot 注入，锚点失效仅降级对应位置，安全可靠。</p>
+        </div>
+        <div class="pillar-grid">
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">01</span>
+              <h3>原生共享菜单 + 精准定位</h3>
+            </div>
+            <p>响应式订阅 DSH 0.2.2 <code>contextMenus</code> 服务，与外壳内置操作自然合并去重；旧版外壳或独立菜单模式下同时使用 <code>anchorPoint</code> 与 Portal 定位，菜单始终紧贴右键指针。</p>
+            <div class="pillar-tags"><span>VS Code 行号直达</span><span>多编辑器打开方式</span><span>键盘右键支持</span></div>
+          </article>
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">02</span>
+              <h3>文件类型图标 + 短名与技能徽标</h3>
+            </div>
+            <p>把工具行、产物列表、回复内联路径与 <code>@</code> 引用升级为「类型图标 + 文件名」，复用官方 <code>FileTypeIcon</code>；<code>SKILL.md</code> 自动呈现技能图标与技能名称，悬停仍显示全路径。</p>
+            <div class="pillar-tags"><span>DSH 原生图标</span><span>SKILL.md 技能徽标</span><span>悬停查看全路径</span></div>
+          </article>
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">03</span>
+              <h3>原生设置中心与实时预览</h3>
+            </div>
+            <p>打开 <strong>设置 → 文件链接菜单</strong>，一键切换彩色 / 单色线条 / 无图标三种风格，自由开关短文件名与工具参数正文增强，顶部示例芯片所见即所得。</p>
+            <div class="pillar-tags"><span>3 种图标风格</span><span>按 Profile 持久化</span><span>即时预览</span></div>
+          </article>
+          <article class="pillar">
+            <div class="pillar-head">
+              <span class="pillar-num">04</span>
+              <h3>双根安全校验 &amp; 附件/远程感知</h3>
+            </div>
+            <p>严格校验会话工作区与附件仓库双根（跟随符号链接防逃逸），支持 <code>dsh-auto-paste</code> 粘贴附件一键预览与远程工作区映射，「链接另存为」逐跳拦截私网 SSRF 风险。</p>
+            <div class="pillar-tags"><span>双根防逃逸</span><span>无 Shell spawn</span><span>附件仓库回查</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="spotlight">
+      <div class="shell">
+        <div class="section-head">
+          <p class="eyebrow">核心界面聚焦</p>
+          <h2>每一处交互，都贴合真实日常工作流。</h2>
+        </div>
+
+        <div class="spotlights">
+          <div class="spotlight">
+            <div class="spot-copy">
+              <p class="eyebrow">01 / 文件与附件智能右键菜单</p>
+              <h3>一键用你顺手的编辑器打开，直达报错与引用行号。</h3>
+              <p>宿主启动时自动探测本机安装的编辑器与终端（VS Code、Cursor、Zed、Windsurf、Xcode、Ghostty、iTerm 等），按真实能力动态组合菜单项，隐藏不可用按钮。</p>
+              <ul class="spot-points">
+                <li>支持 <code>path:123</code>、<code>path:123:45</code> 与 <code>#L123</code> 引用行号直达</li>
+                <li>粘贴附件卡片与 <code>@paster-…</code> 芯片左键侧边栏预览、右键完整操作</li>
+                <li>无桌面环境的远程宿主自动隐藏启动类按钮，只保留可用动作</li>
+              </ul>
+            </div>
+            <div class="spot-media">
+              <img src="./media/menu-file.png" alt="文件右键菜单展示" data-zoomable loading="lazy">
+            </div>
+          </div>
+
+          <div class="spotlight reverse">
+            <div class="spot-copy">
+              <p class="eyebrow">02 / 外部链接与安全另存为</p>
+              <h3>不只是打开链接，还能直接安全下载到任意本地目录。</h3>
+              <p>无论是 Markdown 渲染出的超链接，还是对话中选中的裸 URL，右键均可快速外部打开、复制地址，或通过宿主目录选择器将远端资源直接另存为本地文件。</p>
+              <ul class="spot-points">
+                <li>「链接另存为」仅接受 <code>http/https</code>，逐跳重验重定向并拒绝内网地址</li>
+                <li>限制下载超时与文件体积上限，防止恶意大文件拖垮宿主</li>
+                <li>「在外部浏览器中打开」交由本地浏览器，本机与内网服务照常可开</li>
+              </ul>
+            </div>
+            <div class="spot-media">
+              <img src="./media/menu-link.png" alt="链接右键菜单展示" data-zoomable loading="lazy">
+            </div>
+          </div>
+
+          <div class="spot-duo">
+            <article class="spot-duo-card">
+              <img src="./media/tool-rows.png" alt="工具行路径芯片美化" data-zoomable loading="lazy">
+              <h3>清爽紧凑的工具描述行</h3>
+              <p>自动把长路径收敛为类型图标 + 短文件名，兼容流式输出重渲染与 <code>dsh-style-plus</code> 样式。</p>
+            </article>
+            <article class="spot-duo-card">
+              <img src="./media/produced-files.png" alt="产物文件列表图标增强" data-zoomable loading="lazy">
+              <h3>原生 FileTypeIcon 视觉统一</h3>
+              <p>直接复用 DSH 共享 UI 原语，按实例隔离 SVG 渐变 id，外观与官方界面浑然一体。</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="setup">
+      <div class="shell">
+        <div class="section-head center">
+          <p class="eyebrow">极简上手</p>
+          <h2>一条命令安装，即刻生效。</h2>
+          <p class="section-sub">预构建产物随 npm 包与 GitHub Release 一并分发，零本地编译，无需额外依赖。</p>
+        </div>
+
+        <div class="setup-steps">
+          <div class="step-card">
+            <span class="step-num">01</span>
+            <h3>安装插件</h3>
+            <p>在终端执行 DSH 安装命令，或在 <strong>Desktop → 插件 → 添加插件</strong> 中搜索 <code>dsh-file-link-menu</code>。</p>
+            <div class="cmd-box">dsh plugin add dsh-file-link-menu</div>
+          </div>
+          <div class="step-card">
+            <span class="step-num">02</span>
+            <h3>重启或刷新</h3>
+            <p>重新启动 DeepSeek Harness Desktop（或刷新 <code>dsh web</code> 页面），路径芯片与右键菜单自动激活。</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">03</span>
+            <h3>按需定制风格</h3>
+            <p>打开 <strong>设置 → 文件链接菜单</strong>，随心切换彩色 / 单色 / 无图标风格与短名显示选项。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="star-cta-section" aria-labelledby="star-cta-title">
+      <div class="shell">
+        <div class="star-stage-card">
+          <div class="star-copy">
+            <div class="star-copy-head">
+              <img src="./logo.svg" width="20" height="20" alt="">
+              <span>GitHub Open Source · MIT</span>
+            </div>
+            <h2 id="star-cta-title">喜欢 DSH File Link Menu？点亮一颗 Star 支持我们！</h2>
+            <p>如果这个小而美的右键菜单与路径芯片增强让你的 DeepSeek Harness 日常体验更顺手，欢迎去 GitHub 点个 Star，也欢迎提交 Issue 或 PR 一起完善。</p>
+          </div>
+
+          <div class="star-anim-scene" id="star-anim-scene" data-phase="idle">
+            <div class="star-repo-bar">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              <span>shkzhang / dsh-file-link-menu</span>
+            </div>
+
+            <div class="star-btn-wrap">
+              <span class="star-ring" aria-hidden="true"></span>
+              <span class="star-sparks" aria-hidden="true">
+                <i style="--ang:0deg"></i>
+                <i style="--ang:45deg"></i>
+                <i style="--ang:90deg"></i>
+                <i style="--ang:135deg"></i>
+                <i style="--ang:180deg"></i>
+                <i style="--ang:225deg"></i>
+                <i style="--ang:270deg"></i>
+                <i style="--ang:315deg"></i>
+              </span>
+              <span class="star-plus-one" aria-hidden="true">+1 ⭐</span>
+
+              <a class="star-btn-live" href="https://github.com/shkzhang/dsh-file-link-menu" target="_blank" rel="noopener">
+                <svg class="star-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="star-icon-outline" d="M12 2.6l2.88 5.84 6.45.94-4.66 4.54 1.1 6.42L12 17.3l-5.77 3.04 1.1-6.42-4.66-4.54 6.45-.94L12 2.6z"/>
+                  <path class="star-icon-solid" d="M12 2.2l3.02 6.12 6.75.98-4.88 4.76 1.15 6.72L12 17.6l-6.04 3.18 1.15-6.72-4.88-4.76 6.75-.98L12 2.2z"/>
+                </svg>
+                <span class="star-label-unstarred">点亮 Star</span>
+                <span class="star-label-starred">已点亮 Starred</span>
+                <span class="star-count-pill">★</span>
+              </a>
+
+              <svg class="star-cursor" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                <path d="M6 3.5L22.5 13.2L15.1 15.1L18.4 22.8L14.9 24.3L11.6 16.6L6 21.2V3.5Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.8" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <p class="star-hint">点击上方按钮直达 GitHub 仓库主页 ↗</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <div class="footer-brand">
+        <img src="./logo.svg" width="22" height="22" alt="">
+        <span>DSH File Link Menu</span>
+        <span style="color:var(--subtle);font-weight:400;">· MIT 开源许可</span>
+      </div>
+      <div class="footer-links">
+        <a href="./en.html" lang="en">English</a>
+        <!-- repository-links -->
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="放大预览">
+    <img src="" alt="">
+  </div>
+</body>
+</html>

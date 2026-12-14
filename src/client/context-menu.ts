@@ -77,3 +77,39 @@ export function optionalService<T>(ctx: object, key: string): T | undefined {
     return undefined
   }
 }
+
+/**
+ * Subscribe to one optional Cordis service whenever it becomes active.
+ *
+ * A plugin whose own `inject` list names only `['slots', 'locale']` can apply
+ * before later services (`contextMenus`, `configForms`) are provided. Reading
+ * `ctx.get(key)` once in `apply` misses any service that starts later, whereas
+ * `ctx.inject([key], ...)` fires immediately when the service is already live,
+ * waits when it arrives later, and disposes the child scope on unload. Minimal
+ * test contexts without `inject` fall back to a one-shot `optionalService` read.
+ * @param ctx - plugin context.
+ * @param key - optional service name.
+ * @param attach - called with the scoped context and live service instance.
+ */
+export function whenService<C extends object, T>(
+  ctx: C,
+  key: string,
+  attach: (child: C, service: T) => void,
+): void {
+  let injector: unknown
+  try {
+    injector = Reflect.get(ctx, 'inject')
+  } catch {
+    // Minimal test proxies reject unknown property reads; fall back to `get`.
+    injector = undefined
+  }
+  if (typeof injector === 'function') {
+    ;(injector as (deps: readonly string[], run: (child: C) => void) => unknown).call(ctx, [key], (child) => {
+      const service = optionalService<T>(child, key)
+      if (service !== undefined) attach(child, service)
+    })
+    return
+  }
+  const service = optionalService<T>(ctx, key)
+  if (service !== undefined) attach(ctx, service)
+}

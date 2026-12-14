@@ -9,7 +9,7 @@
  * which rebuilds that button's children — so the layer works off the mutation
  * stream and runs again after each commit.
  *
- * Three facts keep it safe:
+ * Four facts keep it safe:
  *
  * - Nothing here removes or reorders a node the shell owns. The glyph is
  *   inserted, and the path text is shortened in place; the button, its click
@@ -19,25 +19,38 @@
  *   later pass can shorten an already-shortened chip without losing the path.
  * - Every pass converges: a chip already carrying its glyph and its short name
  *   is left untouched, so this layer's own writes produce no further work.
+ * - Only the description line of a tool call is dressed. A chip inside the
+ *   call's body — the command, the file content, the output — is left as the
+ *   shell renders it, unless the `toolBodies` setting asks otherwise.
  */
-import { ENHANCED_ATTR } from './chips.ts';
+import { ENHANCED_ATTR, type GlyphBuilder } from './chips.ts';
+import type { ChipPreferences } from './preferences.ts';
 import { FULL_PATH_ATTR } from './surfaces.ts';
 /** Handle returned by {@link attachChipEnhancement}. */
 export interface ChipEnhancement {
     /** Re-dress every chip currently on the page. */
     scan(): void;
+    /**
+     * Apply a change of settings to every chip currently on the page.
+     * @param next - the rendering the settings ask for now.
+     */
+    configure(next: ChipPreferences): void;
     /** Stop watching; chips already re-dressed keep their rendering. */
     dispose(): void;
 }
+/** Format a short skill name for a path chip. */
+type SkillLabel = (name: string) => string;
 /**
  * Watch the document and re-dress every path chip it holds.
  *
  * A commit touches many chips at once and a streaming turn commits
  * continuously, so the pending regions collapse onto one pass per frame.
  * @param glyph - builds one glyph element for a path, or null when unavailable.
- * @returns the scan/dispose handle.
+ * @param initial - the rendering to start from.
+ * @param skillLabel - formats a short skill name in the active locale.
+ * @returns the scan/configure/dispose handle.
  */
-export declare function attachChipEnhancement(glyph: (path: string) => Element | null): ChipEnhancement;
+export declare function attachChipEnhancement(glyph: GlyphBuilder, initial: ChipPreferences, skillLabel: SkillLabel): ChipEnhancement;
 /** Re-exported for the callers that install the layer. */
 export { ENHANCED_ATTR, FULL_PATH_ATTR };
 //# sourceMappingURL=enhance.d.ts.map
